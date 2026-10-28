@@ -5,5 +5,5 @@
 import { View } from "react-native";
 
 export default function AddTab() {
-  return <View />;
+  return <View testID="add-tab" />;
 }

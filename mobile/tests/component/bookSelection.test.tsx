@@ -90,7 +90,28 @@ function stubBooks(books: typeof bookA[]) {
     "GET /auth/me": () => json(200, user),
     "GET /books": () => json(200, books),
   };
-  for (const b of books) mockHandlers[`GET /books/${b.id}`] = () => json(200, b);
+  for (const b of books) {
+    mockHandlers[`GET /books/${b.id}`] = () => json(200, b);
+    // The Home dashboard (E2.1) reads these; empty answers keep this file
+    // about book selection.
+    mockHandlers[`GET /books/${b.id}/accounts`] = () => json(200, []);
+    mockHandlers[`GET /books/${b.id}/reports/balance-sheet`] = () =>
+      json(200, {
+        as_of: "2026-01-15",
+        assets: { commodity_id: "eur", commodity: "EUR", minor: 0, scale: 100, text: "0.00" },
+        liabilities_owed: { commodity_id: "eur", commodity: "EUR", minor: 0, scale: 100, text: "0.00" },
+        net_worth: { commodity_id: "eur", commodity: "EUR", minor: 0, scale: 100, text: "0.00" },
+        liabilities: { commodity_id: "eur", commodity: "EUR", minor: 0, scale: 100, text: "0.00" },
+        equity: { commodity_id: "eur", commodity: "EUR", minor: 0, scale: 100, text: "0.00" },
+        conversions: [],
+        unpriced: [],
+        target: "EUR",
+        rows: [],
+      });
+    mockHandlers[`GET /books/${b.id}/transactions/search`] = () =>
+      json(200, { has_more: false, items: [], limit: 10 });
+    mockHandlers[`GET /books/${b.id}/payees`] = () => json(200, []);
+  }
 }
 
 const fetchedUrls = () => mockFetch.mock.calls.map(([input]) => String(input));

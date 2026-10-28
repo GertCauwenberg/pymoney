@@ -66,6 +66,29 @@ function json(status: number, body: unknown): Response {
   } as unknown as Response;
 }
 
+/** The Home dashboard's (E2.1) reads, empty — this file is about auth. */
+function homeReads(bookId: string): Record<string, Handler> {
+  return {
+    [`GET /books/${bookId}/accounts`]: () => json(200, []),
+    [`GET /books/${bookId}/reports/balance-sheet`]: () =>
+      json(200, {
+        as_of: "2026-01-15",
+        assets: { commodity_id: "eur", commodity: "EUR", minor: 0, scale: 100, text: "0.00" },
+        liabilities_owed: { commodity_id: "eur", commodity: "EUR", minor: 0, scale: 100, text: "0.00" },
+        net_worth: { commodity_id: "eur", commodity: "EUR", minor: 0, scale: 100, text: "0.00" },
+        liabilities: { commodity_id: "eur", commodity: "EUR", minor: 0, scale: 100, text: "0.00" },
+        equity: { commodity_id: "eur", commodity: "EUR", minor: 0, scale: 100, text: "0.00" },
+        conversions: [],
+        unpriced: [],
+        target: "EUR",
+        rows: [],
+      }),
+    [`GET /books/${bookId}/transactions/search`]: () =>
+      json(200, { has_more: false, items: [], limit: 10 }),
+    [`GET /books/${bookId}/payees`]: () => json(200, []),
+  };
+}
+
 type Handler = () => Response;
 let mockHandlers: Record<string, Handler> = {};
 
@@ -96,6 +119,7 @@ describe("auth flow (E1.1)", () => {
       "GET /auth/me": () => json(200, user),
       "GET /books": () => json(200, books),
       [`GET /books/${book.id}`]: () => json(200, book),
+      ...homeReads(book.id),
     };
     await renderRouter("app", { initialUrl: "/" });
     expect(await screen.findByText(book.name)).toBeTruthy();
@@ -135,6 +159,7 @@ describe("auth flow (E1.1)", () => {
     mockHandlers["POST /auth/login"] = () => json(200, session);
     mockHandlers["GET /books"] = () => json(200, books);
     mockHandlers[`GET /books/${book.id}`] = () => json(200, book);
+    Object.assign(mockHandlers, homeReads(book.id));
     const a = actor();
     await a.type(await screen.findByTestId("login-email"), "gert@example.com");
     await a.type(screen.getByTestId("login-password"), "correct horse battery");
@@ -170,6 +195,7 @@ describe("auth flow (E1.1)", () => {
       "GET /books": () => json(200, books),
       [`GET /books/${book.id}`]: () => json(200, book),
       "POST /auth/logout": () => json(204, null),
+      ...homeReads(book.id),
     };
     await renderRouter("app", { initialUrl: "/" });
     const a = actor();
