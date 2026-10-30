@@ -1,9 +1,9 @@
 /**
- * Spending tab placeholder (E1.2 shell). Spending-by-category (period chips,
- * category cards, drill-down) is E2.2.
+ * Spending tab (E1.2 shell → E2.2 spending-by-category): the whole screen
+ * lives in `src/screens/SpendingScreen.tsx`.
  */
-import { View } from "react-native";
+import { SpendingScreen } from "../../../../src/screens/SpendingScreen";
 
 export default function SpendingTab() {
-  return <View />;
+  return <SpendingScreen />;
 }

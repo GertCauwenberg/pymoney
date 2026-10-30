@@ -1,20 +1,17 @@
 /**
  * The Home recent list (E2.1): the newest transactions in a calendar 30-day
  * window, straight from `useTransactionSearch` (the same list web search
- * shows). Amounts are the sum of the credit legs through `formatAmount` —
- * web's convention for a transaction's gross figure. Rows are display-only
- * until E2.4 gives them a detail screen.
+ * shows). Rows are display-only until E2.4 gives them a detail screen.
  */
 import { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
 import { isoDate, today } from "@pymoney/core";
-import type { Amount, Transaction } from "@pymoney/core";
 import { usePayees, useT, useTransactionSearch } from "@pymoney/core/hooks";
 
 import { useBookId } from "../book/BookScope";
 import { useThemedStyles, type Theme } from "../theme";
-import { AmountText } from "./AmountText";
+import { TransactionRow } from "./TransactionRow";
 
 function createStyles(theme: Theme) {
   return StyleSheet.create({
@@ -38,28 +35,6 @@ function createStyles(theme: Theme) {
       fontSize: 12,
       color: theme.colors.muted,
     },
-    row: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: theme.spacing.md,
-    },
-    when: {
-      fontSize: 12,
-      color: theme.colors.muted,
-      width: 88,
-    },
-    what: {
-      flex: 1,
-      gap: 2,
-    },
-    payee: {
-      fontSize: 14,
-      color: theme.colors.text,
-    },
-    memo: {
-      fontSize: 12,
-      color: theme.colors.muted,
-    },
     empty: {
       fontSize: 13,
       color: theme.colors.muted,
@@ -69,14 +44,6 @@ function createStyles(theme: Theme) {
       color: theme.colors.negative,
     },
   });
-}
-
-/** The transaction's gross figure: the sum of its credit legs (web's rule). */
-function grossAmount(tx: Transaction): Amount | null {
-  const first = tx.splits[0];
-  if (!first) return null;
-  const debits = tx.splits.reduce((acc, s) => acc + Math.max(0, s.value.minor), 0);
-  return { ...first.value, minor: debits };
 }
 
 export function RecentTransactions() {
@@ -106,25 +73,14 @@ export function RecentTransactions() {
       {results.data && results.data.items.length === 0 ? (
         <Text style={styles.empty}>{t("No transactions in the last 30 days.")}</Text>
       ) : null}
-      {results.data?.items.map((tx) => {
-        const payee = tx.payee_id ? payeeNames.get(tx.payee_id) : undefined;
-        return (
-          <View key={tx.id} style={styles.row} testID={`home-recent-${tx.id}`}>
-            <Text style={styles.when}>{tx.date}</Text>
-            <View style={styles.what}>
-              <Text style={styles.payee} numberOfLines={1}>
-                {payee ?? (tx.memo || t("(no memo)"))}
-              </Text>
-              {payee && tx.memo ? (
-                <Text style={styles.memo} numberOfLines={1}>
-                  {tx.memo}
-                </Text>
-              ) : null}
-            </View>
-            <AmountText amount={grossAmount(tx)} withCommodity />
-          </View>
-        );
-      })}
+      {results.data?.items.map((tx) => (
+        <TransactionRow
+          key={tx.id}
+          tx={tx}
+          payeeName={tx.payee_id ? payeeNames.get(tx.payee_id) : undefined}
+          testID={`home-recent-${tx.id}`}
+        />
+      ))}
     </View>
   );
 }
