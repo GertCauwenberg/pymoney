@@ -301,12 +301,27 @@ describe("spending by category (E2.2)", () => {
     expect(searchUrl.searchParams.get("limit")).toBe("200");
 
     // The rows are the search result, with web's gross figures.
-    expect(await screen.findByTestId("category-tx-count")).toBeTruthy();
+    expect(await screen.findByText("2 transactions match.")).toBeTruthy();
     const fuel = within(screen.getByTestId("category-tx-tx-fuel"));
     expect(fuel.getByText("Fuel Station")).toBeTruthy();
     expect(fuel.getByText("full tank")).toBeTruthy();
     expect(fuel.getByText(shown(amt(5_500), true))).toBeTruthy();
     expect(screen.getByTestId("category-tx-tx-fuel-2")).toBeTruthy();
+  });
+
+  it("a truncated drill-down says so instead of counting a cut-short list", async () => {
+    stubSpending({ has_more: true, items: [txFuel, txFuel2], limit: 200 });
+    await renderRouter("app", { initialUrl: "/" });
+    const a = actor();
+    await a.press(await screen.findByText("Spending"));
+    await a.press(await screen.findByTestId("period-chip-last-30-days"));
+    await a.press(await screen.findByTestId("category-row-acc-gas"));
+
+    // Web's own truncation line, verbatim — has_more outranks the count.
+    expect(
+      await screen.findByText("More than 2 transactions match; showing the newest. Narrow the search."),
+    ).toBeTruthy();
+    expect(screen.queryByText("2 transactions match.")).toBeNull();
   });
 
   it("a custom range is typed in and narrows both reports", async () => {

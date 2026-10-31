@@ -69,7 +69,13 @@ export function CategoryTransactionsScreen({
       {results.error ? <Text style={styles.error}>{results.error.message}</Text> : null}
       {results.data && (
         <Text style={styles.row} testID="category-tx-count">
-          {count === 0 ? t("Nothing matches.") : count === 1 ? t("One transaction matches.") : t("{n} transactions match.", { n: count })}
+          {results.data.has_more
+            ? t("More than {n} transactions match; showing the newest. Narrow the search.", { n: count })
+            : count === 0
+              ? t("Nothing matches.")
+              : count === 1
+                ? t("One transaction matches.")
+                : t("{n} transactions match.", { n: count })}
         </Text>
       )}
       <View>

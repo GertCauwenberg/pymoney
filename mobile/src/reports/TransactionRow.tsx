@@ -1,6 +1,6 @@
 /**
  * One transaction in a list (E2.1/E2.2): date, payee/memo, and the gross
- * figure through `formatAmount` — the sum of the credit legs, web's rule for
+ * figure through `formatAmount` — the sum of the debit legs, web's rule for
  * a transaction's amount. Shared by the Home recent list and the category
  * drill-down; rows are display-only until E2.4 gives them a detail screen.
  */
@@ -40,7 +40,7 @@ function createStyles(theme: Theme) {
   });
 }
 
-/** The transaction's gross figure: the sum of its credit legs (web's rule). */
+/** The transaction's gross figure: the sum of its debit legs (web's rule). */
 export function grossAmount(tx: Transaction): Amount | null {
   const first = tx.splits[0];
   if (!first) return null;

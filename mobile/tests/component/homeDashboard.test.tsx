@@ -313,7 +313,7 @@ describe("home dashboard (E2.1)", () => {
     const groceries = within(screen.getByTestId("home-recent-tx-groceries"));
     expect(groceries.getByText("Groceries")).toBeTruthy();
     expect(groceries.getByText("weekly shop")).toBeTruthy();
-    // Gross figure: the sum of the credit legs, through formatAmount.
+    // Gross figure: the sum of the debit legs, through formatAmount.
     expect(groceries.getByText(shown(amt(4_250), true))).toBeTruthy();
 
     const coffee = within(screen.getByTestId("home-recent-tx-coffee"));
