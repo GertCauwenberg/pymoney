@@ -88,12 +88,16 @@ export default function RootLayout() {
 
   const onUnauthorized = useCallback(() => {
     // M7: forget the token and prompt re-login; the outbox (E5) is preserved
-    // by not touching anything but the credential and the session cache. Only
-    // a dead *session* raises the banner — a failed login attempt is answered
+    // by not touching anything but auth state and the query cache. Only a
+    // dead *session* raises the banner — a failed login attempt is answered
     // by the form's own error, and clearing an empty store is a no-op.
     const hadSession = auth.get().bearer !== undefined;
     auth.clear();
     queryClient.setQueryData(keys.session, null);
+    // Every book-scoped query hangs off this prefix; it belongs to the user
+    // who just left and must not surface under a re-login on a shared device.
+    // (The outbox is not query-cache state and stays untouched.)
+    queryClient.removeQueries({ queryKey: ["books"] });
     if (hadSession) setEvent({ at: Date.now() });
   }, [auth, queryClient]);
 

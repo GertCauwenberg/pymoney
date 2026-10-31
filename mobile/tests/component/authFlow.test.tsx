@@ -188,6 +188,59 @@ describe("auth flow (E1.1)", () => {
     expect(await screen.findByTestId("login-submit")).toBeTruthy();
   });
 
+  it("a re-login as another user never shows the previous user's books", async () => {
+    const userB = {
+      id: "0192a000-0000-7000-8000-000000000011",
+      email: "other@example.com",
+      display_name: "Other",
+      locale: "en",
+    };
+    const sessionB = {
+      user: userB,
+      token: "tok-other",
+      csrf_token: "csrf-other",
+      expires_at: "2099-01-01T00:00:00Z",
+    };
+    const bookB = {
+      id: "0192a000-0000-7000-8000-000000000012",
+      name: "Shared",
+      role: "owner",
+      base_currency_id: "eur",
+      revision: 9,
+    };
+    mockSecureData[CREDENTIALS_KEY] = JSON.stringify({ bearer: "tok-live" });
+    mockKv.lastOpenedBookId = book.id;
+    mockHandlers = {
+      "GET /auth/me": () => json(200, user),
+      "GET /books": () => json(200, books),
+      [`GET /books/${book.id}`]: () => json(200, book),
+      ...homeReads(book.id),
+    };
+    await renderRouter("app", { initialUrl: "/" });
+    expect(await screen.findByText(book.name)).toBeTruthy();
+
+    // A dead token surfaces on the next uncached read (the Spending tab's
+    // income statement; the More tab's useBook is already cached and fresh).
+    mockHandlers[`GET /books/${book.id}/reports/income-statement`] = () =>
+      json(401, { detail: "Not authenticated" });
+    const a = actor();
+    await a.press(await screen.findByText("Spending"));
+    expect(await screen.findByTestId("session-expired")).toBeTruthy();
+
+    // Re-login as someone else: their books only — the previous user's books
+    // query cache must be gone, not served fresh to the new session.
+    mockHandlers["POST /auth/login"] = () => json(200, sessionB);
+    mockHandlers["GET /books"] = () => json(200, [bookB]);
+    mockHandlers[`GET /books/${bookB.id}`] = () => json(200, bookB);
+    Object.assign(mockHandlers, homeReads(bookB.id));
+    await a.type(await screen.findByTestId("login-email"), userB.email);
+    await a.type(screen.getByTestId("login-password"), "correct horse battery");
+    await a.press(screen.getByTestId("login-submit"));
+
+    expect(await screen.findByText(bookB.name)).toBeTruthy();
+    expect(screen.queryByText(book.name)).toBeNull();
+  });
+
   it("logs out to the login screen and forgets the token", async () => {
     mockSecureData[CREDENTIALS_KEY] = JSON.stringify({ bearer: "tok-live" });
     mockHandlers = {
