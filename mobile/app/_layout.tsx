@@ -1,10 +1,10 @@
 /**
  * Root layout: the one place that owns the API client, the secure auth store,
- * the `onUnauthorized` hook point (E0.2) and the device book prefs (E1.2).
- * The auth gate (E1.1) is structural: `Stack.Protected` on the session, so a
- * dead token routes to `(auth)/login` and re-login resumes — never a
- * `useSegments` redirect. Colours come from `@pymoney/tokens` via
- * `src/theme` (E0.3).
+ * the `onUnauthorized` hook point and the device prefs (the book
+ * selection, the UI language and the colour scheme). The auth gate is
+ * structural: `Stack.Protected` on the session, so a dead token routes to
+ * `(auth)/login` and re-login resumes — never a `useSegments` redirect.
+ * Colours come from `@pymoney/tokens` via `src/theme`.
  */
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -22,8 +22,18 @@ import {
 import { useAuthFlag } from "../src/auth/useAuthFlag";
 import { BookPrefs } from "../src/data/bookPrefs";
 import { BookPrefsProvider } from "../src/data/BookPrefsProvider";
+import type { KvStore } from "../src/data/kv";
+import { loadLocale, saveLocale } from "../src/data/localePrefs";
 import { SqliteKvStore } from "../src/data/sqliteKv";
-import { useColorSchemeName, useTheme, useThemedStyles, type Theme } from "../src/theme";
+import { loadTheme, saveTheme } from "../src/data/themePrefs";
+import {
+  SchemeProvider,
+  useColorSchemeName,
+  useTheme,
+  useThemedStyles,
+  type ColorScheme,
+  type Theme,
+} from "../src/theme";
 
 function createRootStyles(theme: Theme) {
   return StyleSheet.create({
@@ -44,6 +54,11 @@ function Splash() {
       <ActivityIndicator size="large" color={theme.colors.accent} />
     </View>
   );
+}
+
+function ThemedStatusBar() {
+  const scheme = useColorSchemeName();
+  return <StatusBar style={scheme === "dark" ? "light" : "dark"} />;
 }
 
 function AppStack() {
@@ -75,13 +90,11 @@ function AppStack() {
 
 export default function RootLayout() {
   const [locale, setLocale] = useState<Locale>("en");
+  const [override, setOverride] = useState<ColorScheme | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [kv, setKv] = useState<KvStore | null>(null);
   const [prefs, setPrefs] = useState<BookPrefs | null>(null);
   const [event, setEvent] = useState<UnauthorizedEvent | null>(null);
-
-  const scheme = useColorSchemeName();
-  const theme = useTheme();
-  const styles = useThemedStyles(createRootStyles);
 
   const auth = useMemo(() => new SecureAuthStore(), []);
   const queryClient = useMemo(() => createQueryClient(), []);
@@ -115,35 +128,63 @@ export default function RootLayout() {
 
   // E1.2: the book prefs live in the same `pymoney.db` the offline mirror
   // (E5.1) will use. Hydrated before the first screen so the initial-book
-  // redirect never races the read.
+  // redirect never races the read. The UI language and colour scheme come
+  // from the same table.
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const kv = await SqliteKvStore.open();
-      const opened = new BookPrefs(kv);
+      const store = await SqliteKvStore.open();
+      const opened = new BookPrefs(store);
       await opened.hydrate();
-      if (!cancelled) setPrefs(opened);
+      const storedLocale = await loadLocale(store);
+      const storedTheme = await loadTheme(store);
+      if (!cancelled) {
+        setKv(store);
+        setPrefs(opened);
+        setLocale(storedLocale);
+        setOverride(storedTheme);
+      }
     })();
     return () => {
       cancelled = true;
     };
   }, []);
 
+  const changeLocale = useCallback(
+    (next: Locale) => {
+      setLocale(next);
+      if (kv) void saveLocale(kv, next);
+    },
+    [kv],
+  );
+
+  const changeOverride = useCallback(
+    (next: ColorScheme | null) => {
+      setOverride(next);
+      if (kv) void saveTheme(kv, next);
+    },
+    [kv],
+  );
+
   const consume = useCallback(() => setEvent(null), []);
   const unauthorized = useMemo(() => ({ event, consume }), [event, consume]);
 
-  if (!authReady || !prefs) return <Splash />;
-
   return (
-    <UnauthorizedProvider value={unauthorized}>
-      <ApiProvider client={client} queryClient={queryClient}>
-        <BookPrefsProvider prefs={prefs}>
-          <I18nProvider locale={locale} onChange={setLocale}>
-            <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-            <AppStack />
-          </I18nProvider>
-        </BookPrefsProvider>
-      </ApiProvider>
-    </UnauthorizedProvider>
+    <SchemeProvider override={override} onChange={changeOverride}>
+      {!authReady || !prefs ? (
+        <Splash />
+      ) : (
+        <UnauthorizedProvider value={unauthorized}>
+          <ApiProvider client={client} queryClient={queryClient}>
+            <BookPrefsProvider prefs={prefs}>
+              <I18nProvider locale={locale} onChange={changeLocale}>
+                <ThemedStatusBar />
+                <AppStack />
+              </I18nProvider>
+            </BookPrefsProvider>
+          </ApiProvider>
+        </UnauthorizedProvider>
+      )}
+    </SchemeProvider>
   );
 }

@@ -1,8 +1,9 @@
 /**
- * Device-local key/value storage (E1.2). Two unrelated things live here:
- * `lastOpenedBookId` (relaunch UX only) and `offlinePinBookId` (the single
- * "Keep this book offline" marker). **Neither is cache policy** — the mirror
- * pull is E5.1's business and is never triggered from here.
+ * Device-local key/value storage. Four unrelated things live here:
+ * `lastOpenedBookId` (relaunch UX only), `offlinePinBookId` (the single
+ * "Keep this book offline" marker), `locale` (the UI language) and `theme`
+ * (the colour-scheme override). **None is cache policy** — the mirror pull is
+ * never triggered from here.
  */
 export interface KvStore {
   get(key: string): Promise<string | null>;

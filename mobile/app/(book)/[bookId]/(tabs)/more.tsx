@@ -1,8 +1,7 @@
 /**
  * More tab (E1.2 shell): which book is open and how to change it, the
- * "Keep this book offline" pin for the current book, the language chips, and
- * the session with log out (moved here from the old E1.1 home surface). Sync
- * status and settings land here too (E5, E8).
+ * "Keep this book offline" pin for the current book, the language and theme
+ * chips, and the session with log out. Sync status and settings land here too.
  */
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -12,6 +11,7 @@ import { useBook, useLogout, useSession, useT } from "@pymoney/core/hooks";
 import { useBookId } from "../../../../src/book/BookScope";
 import { useUnauthorized } from "../../../../src/api/unauthorized";
 import { LanguageBar } from "../../../../src/i18n/LanguageBar";
+import { ThemeBar } from "../../../../src/theme/ThemeBar";
 import { useBookPrefs, useBookPrefsSnapshot } from "../../../../src/data/BookPrefsProvider";
 import { useThemedStyles, type Theme } from "../../../../src/theme";
 
@@ -100,6 +100,7 @@ export default function MoreTab() {
         />
       </View>
       <LanguageBar />
+      <ThemeBar />
       <View>
         <Text style={styles.label}>{t("Session")}</Text>
         {session.isPending ? <Text style={styles.hint}>{t("Loading…")}</Text> : null}
