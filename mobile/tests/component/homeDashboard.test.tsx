@@ -15,21 +15,10 @@
  * `renderRouter` switches jest to fake timers and keeps them on: wait with
  * `findBy*` (timer-aware) and interact via `userEvent` with `advanceTimers`.
  */
-const mockSecureData: Record<string, string> = {};
-jest.mock("expo-secure-store", () => ({
-  getItemAsync: jest.fn(async (key: string) =>
-    key in mockSecureData ? mockSecureData[key] : null,
-  ),
-  setItemAsync: jest.fn(async (key: string, value: string) => {
-    mockSecureData[key] = value;
-  }),
-  deleteItemAsync: jest.fn(async (key: string) => {
-    delete mockSecureData[key];
-  }),
-}));
+jest.mock("expo-secure-store", () => require("./harness").secureStoreMock);
 jest.mock("expo-sqlite", () => require("./expoSqliteMock"));
 
-import { screen, userEvent, within } from "@testing-library/react-native";
+import { screen, within } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 
 import { formatAmount, isoDate } from "@pymoney/core";
@@ -44,23 +33,16 @@ import type {
   Transaction,
 } from "@pymoney/core";
 
-import { mockKv } from "./expoSqliteMock";
-
-const CREDENTIALS_KEY = "pymoney.credentials";
-
-const user = {
-  id: "0192a000-0000-7000-8000-000000000001",
-  email: "gert@example.com",
-  display_name: "Gert",
-  locale: "en",
-};
-const book = {
-  id: "0192a000-0000-7000-8000-000000000002",
-  name: "Personal",
-  role: "owner",
-  base_currency_id: "eur",
-  revision: 4,
-};
+import {
+  actor,
+  book,
+  json,
+  mockFetch,
+  resetHarness,
+  setHandlers,
+  signIn,
+  user,
+} from "./harness";
 
 /** Amounts carry a bogus `text`: if it ever reaches the screen, the byte-match fails. */
 function amt(minor: number): Amount {
@@ -189,30 +171,9 @@ const txCoffee = tx("tx-coffee", "2026-01-10", null, "coffee beans", [
   split("sp-4", "acc-visa", 1_200),
 ]);
 
-function json(status: number, body: unknown): Response {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    statusText: "",
-    headers: { get: () => null },
-    json: async () => body,
-  } as unknown as Response;
-}
-
-type Handler = () => Response;
-let mockHandlers: Record<string, Handler> = {};
-
-const mockFetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-  const method = (init?.method ?? "GET").toUpperCase();
-  const path = new URL(String(input)).pathname;
-  const handler = mockHandlers[`${method} ${path}`];
-  if (!handler) throw new Error(`no stub for ${method} ${path}`);
-  return handler();
-});
-
 /** Signed-in fixture: one book whose Home data is the set above. */
 function stubHome(search: unknown = { has_more: false, items: [txGroceries, txCoffee], limit: 10 }) {
-  mockHandlers = {
+  setHandlers({
     "GET /auth/me": () => json(200, user),
     "GET /books": () => json(200, [book]),
     [`GET /books/${book.id}`]: () => json(200, book),
@@ -220,7 +181,7 @@ function stubHome(search: unknown = { has_more: false, items: [txGroceries, txCo
     [`GET /books/${book.id}/reports/balance-sheet`]: () => json(200, sheet),
     [`GET /books/${book.id}/transactions/search`]: () => json(200, search),
     [`GET /books/${book.id}/payees`]: () => json(200, payees),
-  };
+  });
 }
 
 /** What the web balance sheet shows for the same figure: `formatAmount`, en locale. */
@@ -228,17 +189,9 @@ function shown(amount: Amount, withCommodity = false): string {
   return formatAmount(amount, { locale: "en", withCommodity });
 }
 
-function actor() {
-  return userEvent.setup({ advanceTimers: (ms) => jest.advanceTimersByTime(ms) });
-}
-
 beforeEach(() => {
-  for (const key of Object.keys(mockSecureData)) delete mockSecureData[key];
-  for (const key of Object.keys(mockKv)) delete mockKv[key];
-  mockHandlers = {};
-  mockFetch.mockClear();
-  globalThis.fetch = mockFetch as unknown as typeof fetch;
-  mockSecureData[CREDENTIALS_KEY] = JSON.stringify({ bearer: "tok-live" });
+  resetHarness();
+  signIn();
 });
 
 describe("home dashboard (E2.1)", () => {

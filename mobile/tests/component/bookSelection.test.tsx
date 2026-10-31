@@ -13,25 +13,16 @@
  * `advanceTimers`. A `Switch` is toggled with `fireEvent(…, "valueChange")` —
  * `userEvent.press` does not reach `onValueChange`.
  */
-const mockSecureData: Record<string, string> = {};
-jest.mock("expo-secure-store", () => ({
-  getItemAsync: jest.fn(async (key: string) =>
-    key in mockSecureData ? mockSecureData[key] : null,
-  ),
-  setItemAsync: jest.fn(async (key: string, value: string) => {
-    mockSecureData[key] = value;
-  }),
-  deleteItemAsync: jest.fn(async (key: string) => {
-    delete mockSecureData[key];
-  }),
-}));
+jest.mock("expo-secure-store", () => require("./harness").secureStoreMock);
 jest.mock("expo-sqlite", () => require("./expoSqliteMock"));
 
-import { fireEvent, screen, userEvent } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 
 import { WEB_BASE } from "../../src/api/client";
 import { mockKv } from "./expoSqliteMock";
+
+import { actor, fetchedUrls, resetHarness, signIn, stubBooks } from "./harness";
 
 // expo-router's testing-library mocks `expo-linking` itself (its own
 // `jest.mock` wins over a competing registration), so spy on the resolved
@@ -40,14 +31,6 @@ import { mockKv } from "./expoSqliteMock";
 const Linking = require("expo-linking") as { openURL: (url: string) => Promise<unknown> };
 const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
 
-const CREDENTIALS_KEY = "pymoney.credentials";
-
-const user = {
-  id: "0192a000-0000-7000-8000-000000000001",
-  email: "gert@example.com",
-  display_name: "Gert",
-  locale: "en",
-};
 const bookA = {
   id: "0192a000-0000-7000-8000-00000000000a",
   name: "Groceries",
@@ -63,80 +46,19 @@ const bookB = {
   revision: 7,
 };
 
-function json(status: number, body: unknown): Response {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    statusText: "",
-    headers: { get: () => null },
-    json: async () => body,
-  } as unknown as Response;
-}
-
-type Handler = () => Response;
-let mockHandlers: Record<string, Handler> = {};
-
-const mockFetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-  const method = (init?.method ?? "GET").toUpperCase();
-  const path = new URL(String(input)).pathname;
-  const handler = mockHandlers[`${method} ${path}`];
-  if (!handler) throw new Error(`no stub for ${method} ${path}`);
-  return handler();
-});
-
-/** Signed-in fixture: session plus the given books, each readable by id. */
-function stubBooks(books: typeof bookA[]) {
-  mockHandlers = {
-    "GET /auth/me": () => json(200, user),
-    "GET /books": () => json(200, books),
-  };
-  for (const b of books) {
-    mockHandlers[`GET /books/${b.id}`] = () => json(200, b);
-    // The Home dashboard (E2.1) reads these; empty answers keep this file
-    // about book selection.
-    mockHandlers[`GET /books/${b.id}/accounts`] = () => json(200, []);
-    mockHandlers[`GET /books/${b.id}/reports/balance-sheet`] = () =>
-      json(200, {
-        as_of: "2026-01-15",
-        assets: { commodity_id: "eur", commodity: "EUR", minor: 0, scale: 100, text: "0.00" },
-        liabilities_owed: { commodity_id: "eur", commodity: "EUR", minor: 0, scale: 100, text: "0.00" },
-        net_worth: { commodity_id: "eur", commodity: "EUR", minor: 0, scale: 100, text: "0.00" },
-        liabilities: { commodity_id: "eur", commodity: "EUR", minor: 0, scale: 100, text: "0.00" },
-        equity: { commodity_id: "eur", commodity: "EUR", minor: 0, scale: 100, text: "0.00" },
-        conversions: [],
-        unpriced: [],
-        target: "EUR",
-        rows: [],
-      });
-    mockHandlers[`GET /books/${b.id}/transactions/search`] = () =>
-      json(200, { has_more: false, items: [], limit: 10 });
-    mockHandlers[`GET /books/${b.id}/payees`] = () => json(200, []);
-  }
-}
-
-const fetchedUrls = () => mockFetch.mock.calls.map(([input]) => String(input));
-
 async function expectHomeBook(name: string) {
   // By text, not testID: a switched-from book stays mounted under the stack.
   expect(await screen.findByText(name)).toBeTruthy();
 }
 
-function actor() {
-  return userEvent.setup({ advanceTimers: (ms) => jest.advanceTimersByTime(ms) });
-}
-
 beforeEach(() => {
-  for (const key of Object.keys(mockSecureData)) delete mockSecureData[key];
-  for (const key of Object.keys(mockKv)) delete mockKv[key];
-  mockHandlers = {};
-  mockFetch.mockClear();
+  resetHarness();
   openURL.mockClear();
-  globalThis.fetch = mockFetch as unknown as typeof fetch;
 });
 
 describe("book selection (E1.2)", () => {
   it("restores the last opened book on relaunch", async () => {
-    mockSecureData[CREDENTIALS_KEY] = JSON.stringify({ bearer: "tok-live" });
+    signIn();
     mockKv.lastOpenedBookId = bookB.id;
     stubBooks([bookA, bookB]);
 
@@ -148,7 +70,7 @@ describe("book selection (E1.2)", () => {
   });
 
   it("opens the picker when no book is remembered and several exist", async () => {
-    mockSecureData[CREDENTIALS_KEY] = JSON.stringify({ bearer: "tok-live" });
+    signIn();
     stubBooks([bookA, bookB]);
 
     await renderRouter("app", { initialUrl: "/" });
@@ -158,7 +80,7 @@ describe("book selection (E1.2)", () => {
   });
 
   it("opens the sole book without asking", async () => {
-    mockSecureData[CREDENTIALS_KEY] = JSON.stringify({ bearer: "tok-live" });
+    signIn();
     stubBooks([bookA]);
 
     await renderRouter("app", { initialUrl: "/" });
@@ -166,7 +88,7 @@ describe("book selection (E1.2)", () => {
   });
 
   it("links to web onboarding when the user has no books", async () => {
-    mockSecureData[CREDENTIALS_KEY] = JSON.stringify({ bearer: "tok-live" });
+    signIn();
     stubBooks([]);
 
     await renderRouter("app", { initialUrl: "/" });
@@ -176,7 +98,7 @@ describe("book selection (E1.2)", () => {
   });
 
   it("switching books reloads the tabs without a mirror re-pull", async () => {
-    mockSecureData[CREDENTIALS_KEY] = JSON.stringify({ bearer: "tok-live" });
+    signIn();
     mockKv.lastOpenedBookId = bookA.id;
     stubBooks([bookA, bookB]);
 
@@ -194,7 +116,7 @@ describe("book selection (E1.2)", () => {
   });
 
   it("the offline pin is visible in the picker and only one book can hold it", async () => {
-    mockSecureData[CREDENTIALS_KEY] = JSON.stringify({ bearer: "tok-live" });
+    signIn();
     stubBooks([bookA, bookB]);
 
     await renderRouter("app", { initialUrl: "/" });
@@ -216,7 +138,7 @@ describe("book selection (E1.2)", () => {
   });
 
   it("the More tab shows the pin for the current book", async () => {
-    mockSecureData[CREDENTIALS_KEY] = JSON.stringify({ bearer: "tok-live" });
+    signIn();
     mockKv.lastOpenedBookId = bookA.id;
     mockKv.offlinePinBookId = bookA.id;
     stubBooks([bookA, bookB]);
