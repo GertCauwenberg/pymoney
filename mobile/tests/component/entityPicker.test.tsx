@@ -13,7 +13,7 @@
 jest.mock("expo-secure-store", () => require("./harness").secureStoreMock);
 jest.mock("expo-sqlite", () => require("./expoSqliteMock"));
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 // jest-expo renders through react-test-renderer; RNTL v14's own `act` does not
 // flush timer-driven state against it (the known v14 mismatch), so timer
 // advances wrap in this one.
@@ -201,5 +201,40 @@ describe("accessibility", () => {
     const listbox = screen.getByTestId("picker-listbox");
     expect(listbox.props.accessibilityRole).toBe("listbox");
     expect(screen.getAllByRole("button", { name: "Gas Station" })).toHaveLength(1);
+  }, 15_000);
+});
+
+describe("clearable filter use (E2.3)", () => {
+  it("shows an incoming selection without echoing onChange back at the form", async () => {
+    setHandlers({ [`GET /books/${book.id}/payees`]: () => json(200, []) });
+    const { onChange } = await renderField({
+      clearable: true,
+      selected: [{ id: "pay-1", label: "Gas Station" }],
+    });
+    expect(within(screen.getByTestId("typeahead-payee")).getByText("Gas Station")).toBeTruthy();
+    expect(onChange).not.toHaveBeenCalled();
+  }, 15_000);
+
+  it("offers a clear button on a selection and empties the field in one change", async () => {
+    setHandlers({ [`GET /books/${book.id}/payees`]: () => json(200, []) });
+    const { onChange } = await renderField({
+      clearable: true,
+      selected: [{ id: "pay-1", label: "Gas Station" }],
+    });
+    await actor().press(screen.getByTestId("typeahead-payee-clear"));
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith([]));
+    expect(onChange).toHaveBeenCalledTimes(1);
+  }, 15_000);
+
+  it("no clear button without the opt-in", async () => {
+    setHandlers({ [`GET /books/${book.id}/payees`]: () => json(200, []) });
+    await renderField({ selected: [{ id: "pay-1", label: "Gas Station" }] });
+    expect(screen.queryAllByTestId("typeahead-payee-clear")).toHaveLength(0);
+  }, 15_000);
+
+  it("no clear button on an empty field", async () => {
+    setHandlers({ [`GET /books/${book.id}/payees`]: () => json(200, []) });
+    await renderField({ clearable: true, selected: [] });
+    expect(screen.queryAllByTestId("typeahead-payee-clear")).toHaveLength(0);
   }, 15_000);
 });

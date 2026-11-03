@@ -55,6 +55,8 @@ export interface TypeaheadFieldProps {
   postableOnly?: boolean;
   /** Accounts: restrict to one class (ASSET, EXPENSE, …). */
   accountClass?: AccountClass;
+  /** Filter fields: an × on the trigger to empty the selection. */
+  clearable?: boolean;
 }
 
 /** What the engine ranks and the sheet lists. */
@@ -88,6 +90,7 @@ export function TypeaheadField({
   onChange,
   postableOnly = false,
   accountClass,
+  clearable = false,
 }: TypeaheadFieldProps) {
   const t = useT();
   const theme = useTheme();
@@ -148,21 +151,35 @@ export function TypeaheadField({
   );
 
   // -- selection mirrors the form's value ---------------------------------
+  //
+  // Controlled, without echo: `lastEmitted` is the one selection both sides
+  // have agreed on. The form's value is accepted when it differs from it, and
+  // the reducer's selection is emitted to the form when it differs from it —
+  // so a mirror dispatch never feeds back as a change, and mounting with a
+  // selection does not clear the form.
 
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const lastEmitted = useRef<readonly Candidate[]>([]);
+
+  useEffect(() => {
+    const same =
+      state.selected.length === lastEmitted.current.length &&
+      state.selected.every((c, i) => c.id === lastEmitted.current[i]?.id && c.label === lastEmitted.current[i]?.label);
+    if (same) return;
+    lastEmitted.current = state.selected;
+    onChangeRef.current(state.selected.map((c) => ({ id: c.id, label: c.label })));
+  }, [state.selected]);
 
   useEffect(() => {
     const incoming: Candidate[] = selected.map((v) => ({ id: v.id, label: v.label, keys: [v.label] }));
     const same =
-      incoming.length === state.selected.length &&
-      incoming.every((candidate, index) => candidate.id === state.selected[index]?.id);
-    if (!same) dispatch({ type: "setSelected", selected: incoming });
-  }, [selected, state.selected]);
-
-  useEffect(() => {
-    onChangeRef.current(state.selected.map((c) => ({ id: c.id, label: c.label })));
-  }, [state.selected]);
+      incoming.length === lastEmitted.current.length &&
+      incoming.every((c, i) => c.id === lastEmitted.current[i]?.id && c.label === lastEmitted.current[i]?.label);
+    if (same) return;
+    lastEmitted.current = incoming;
+    dispatch({ type: "setSelected", selected: incoming });
+  }, [selected]);
 
   // -- create-on-the-fly ---------------------------------------------------
 
@@ -216,18 +233,32 @@ export function TypeaheadField({
   return (
     <View>
       <Text style={styles.label}>{label}</Text>
-      <Pressable
-        testID={`typeahead-${kind}`}
-        onPress={() => dispatch({ type: "open" })}
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityValue={{ text: display }}
-        style={({ pressed }) => [styles.trigger, pressed && styles.triggerPressed]}
-      >
-        <Text style={display === "" ? styles.placeholder : styles.value} numberOfLines={1}>
-          {display === "" ? titleFor(kind, t) : display}
-        </Text>
-      </Pressable>
+      <View style={styles.trigger}>
+        <Pressable
+          testID={`typeahead-${kind}`}
+          onPress={() => dispatch({ type: "open" })}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          accessibilityValue={{ text: display }}
+          style={({ pressed }) => [styles.triggerPress, pressed && styles.triggerPressed]}
+        >
+          <Text style={display === "" ? styles.placeholder : styles.value} numberOfLines={1}>
+            {display === "" ? titleFor(kind, t) : display}
+          </Text>
+        </Pressable>
+        {clearable && state.selected.length > 0 ? (
+          <Pressable
+            testID={`typeahead-${kind}-clear`}
+            onPress={() => dispatch({ type: "setSelected", selected: [] })}
+            accessibilityRole="button"
+            accessibilityLabel={t("Remove {name}", { name: display })}
+            hitSlop={8}
+            style={({ pressed }) => [styles.clear, pressed && styles.triggerPressed]}
+          >
+            <Text style={styles.clearGlyph}>×</Text>
+          </Pressable>
+        ) : null}
+      </View>
       <EntityPicker<Candidate>
         open={state.open}
         theme={theme}
@@ -261,14 +292,28 @@ function createStyles(theme: Theme) {
     },
     trigger: {
       minHeight: 44,
-      justifyContent: "center",
+      flexDirection: "row",
+      alignItems: "center",
       paddingHorizontal: 12,
       borderWidth: 1,
       borderColor: theme.colors.border,
       borderRadius: theme.radius.md,
       backgroundColor: theme.colors.surface,
     },
+    triggerPress: {
+      flex: 1,
+      justifyContent: "center",
+      paddingVertical: 10,
+    },
     triggerPressed: { opacity: 0.6 },
+    clear: {
+      paddingLeft: 8,
+      paddingVertical: 10,
+    },
+    clearGlyph: {
+      fontSize: 18,
+      color: theme.colors.muted,
+    },
     value: { fontSize: 16, color: theme.colors.text },
     placeholder: { fontSize: 16, color: theme.colors.muted },
   });
