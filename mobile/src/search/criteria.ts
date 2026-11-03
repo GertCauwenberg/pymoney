@@ -118,16 +118,20 @@ export function toSearchQuery(c: SearchCriteria): TransactionSearchQuery | null 
 }
 
 /**
- * The shareable form: one key per field, `undefined` where the value is the
- * default so the URL only carries what the user changed (web writes and
- * deletes the same way). `children` is web's "1".
+ * A `router.setParams` patch: every key is present, `undefined` where the
+ * value is the default — merge semantics would otherwise keep the old query
+ * parameter, and undefined drops it from the URL. The URL then only carries
+ * what the user changed (web writes and deletes the same way); `children` is
+ * web's "1".
  */
 export function toUrlParams(c: SearchCriteria): Record<string, string | undefined> {
   const out: Record<string, string | undefined> = {};
   for (const key of Object.keys(SEARCH_DEFAULTS) as (keyof SearchCriteria)[]) {
     const value = c[key];
-    const dflt = SEARCH_DEFAULTS[key];
-    if (value === dflt) continue;
+    if (value === SEARCH_DEFAULTS[key]) {
+      out[key] = undefined;
+      continue;
+    }
     out[key] = typeof value === "boolean" ? (value ? "1" : "0") : String(value);
   }
   return out;

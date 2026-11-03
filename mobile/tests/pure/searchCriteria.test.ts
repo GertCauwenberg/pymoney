@@ -179,12 +179,13 @@ describe("URL params — filter state shareable", () => {
     expect(fromUrlParams(toUrlParams(c))).toEqual(c);
   });
 
-  it("writes only what the user changed — defaults stay out of the URL (web's rule)", () => {
+  it("writes only what the user changed — a default is written as undefined so the router drops it", () => {
     expect(toUrlParams(criteria({ q: "gas" }))).toEqual({ q: "gas" });
-    expect(toUrlParams(criteria())).toEqual({});
-    // children is written as "1" when on, absent when off — web's encoding.
     expect(toUrlParams(criteria({ children: true })).children).toBe("1");
-    expect("children" in toUrlParams(criteria({ children: false }))).toBe(false);
+    // `toEqual` ignores undefined-valued keys: every other key is present but
+    // undefined — a `setParams` patch that deletes it from the URL.
+    expect(toUrlParams(criteria({ children: false })).children).toBeUndefined();
+    expect(toUrlParams(criteria()).q).toBeUndefined();
   });
 
   it("reads a shared link back, defaults for what it does not carry", () => {
