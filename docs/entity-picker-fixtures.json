@@ -1,0 +1,140 @@
+{
+  "note": "Golden fixtures for the EntityPicker ranking (docs/entity-picker.md). Consumed by frontend/packages/core/test/picker.test.ts and mobile/tests/component/entityPicker.test.tsx: every client must rank these inputs into exactly these orders.",
+  "ranking": [
+    {
+      "name": "tier order: exact, prefix, word start, substring",
+      "keys": ["name"],
+      "items": [
+        { "id": "sub", "name": "Megastar" },
+        { "id": "word", "name": "Natural Gas" },
+        { "id": "prefix", "name": "Gas Station" },
+        { "id": "exact", "name": "Gas" }
+      ],
+      "query": "gas",
+      "expected": ["exact", "prefix", "word", "sub"]
+    },
+    {
+      "name": "accent- and case-insensitive, ranges map to the source text",
+      "keys": ["name"],
+      "items": [
+        { "id": "near", "name": "CAFE CENTRAL WEST" },
+        { "id": "hit", "name": "Café Central" }
+      ],
+      "query": "cafe central",
+      "expected": ["hit", "near"]
+    },
+    {
+      "name": "accounts match by name and hierarchical path",
+      "keys": ["name", "path"],
+      "items": [
+        { "id": "leaf", "name": "Gas", "path": "Expenses:Auto:Gas" },
+        { "id": "mid", "name": "Auto", "path": "Expenses:Auto" },
+        { "id": "other", "name": "Bus", "path": "Expenses:Transit:Bus" }
+      ],
+      "query": "auto",
+      "expected": ["mid", "leaf"]
+    },
+    {
+      "name": "hierarchical shortcut: every query token must match the path",
+      "keys": ["name", "path"],
+      "items": [
+        { "id": "leaf", "name": "Gas", "path": "Expenses:Auto:Gas" },
+        { "id": "mid", "name": "Auto", "path": "Expenses:Auto" }
+      ],
+      "query": "exp:gas",
+      "expected": ["leaf"]
+    },
+    {
+      "name": "multi-token: whole-query matches rank above token matches",
+      "keys": ["name"],
+      "items": [
+        { "id": "tokens", "name": "Station Gas" },
+        { "id": "whole", "name": "Gas Station" },
+        { "id": "none", "name": "Fuel Depot" }
+      ],
+      "query": "gas sta",
+      "expected": ["whole", "tokens"]
+    },
+    {
+      "name": "recents break ties inside a tier",
+      "keys": ["name"],
+      "items": [
+        { "id": "a", "name": "Gas Works" },
+        { "id": "b", "name": "Gasoline" },
+        { "id": "c", "name": "Gaslight" }
+      ],
+      "recents": [
+        { "id": "b", "useCount": 5 },
+        { "id": "c", "useCount": 1 }
+      ],
+      "query": "gas",
+      "expected": ["b", "c", "a"]
+    },
+    {
+      "name": "empty query: recents first, then the rest alphabetically",
+      "keys": ["name"],
+      "items": [
+        { "id": "c", "name": "Charlie" },
+        { "id": "a", "name": "Alpha" },
+        { "id": "b", "name": "Bravo" }
+      ],
+      "recents": [{ "id": "c", "useCount": 2 }],
+      "query": "",
+      "expected": ["c", "a", "b"]
+    },
+    {
+      "name": "same tier and length: alphabetical by the matched text, not by id",
+      "keys": ["name"],
+      "items": [
+        { "id": "zz", "name": "Gas B" },
+        { "id": "aa", "name": "Gas A" }
+      ],
+      "query": "gas",
+      "expected": ["aa", "zz"]
+    }
+  ],
+  "create": [
+    {
+      "name": "create row when nothing matches the query exactly",
+      "keys": ["name"],
+      "items": [{ "id": "a", "name": "Gas Station" }],
+      "query": "Gas works",
+      "expectCreate": "Gas works"
+    },
+    {
+      "name": "no create row when a candidate matches exactly, accents and case aside",
+      "keys": ["name"],
+      "items": [{ "id": "a", "name": "Café Central" }],
+      "query": "cafe central",
+      "expectCreate": null
+    },
+    {
+      "name": "the query is trimmed before the exact check and kept raw in the name",
+      "keys": ["name"],
+      "items": [{ "id": "a", "name": "Gas" }],
+      "query": "  Gas  ",
+      "expectCreate": null
+    },
+    {
+      "name": "the create name is the trimmed query, case preserved",
+      "keys": ["name"],
+      "items": [{ "id": "a", "name": "Gas Station" }],
+      "query": "  New Place ",
+      "expectCreate": "New Place"
+    },
+    {
+      "name": "a prefix match is not an exact match: creating the short name is offered",
+      "keys": ["name"],
+      "items": [{ "id": "a", "name": "Gas Station" }],
+      "query": "gas",
+      "expectCreate": "gas"
+    },
+    {
+      "name": "create row when nothing matches at all",
+      "keys": ["name"],
+      "items": [{ "id": "a", "name": "Gas Station" }],
+      "query": "zzz",
+      "expectCreate": "zzz"
+    }
+  ]
+}

@@ -207,12 +207,13 @@ export function useBook(bookId: string) {
   return useQuery({ queryKey: keys.book(bookId), queryFn: () => api.book(bookId) });
 }
 
-export function useAccounts(bookId: string, query: AccountsQuery = {}) {
+export function useAccounts(bookId: string, query: AccountsQuery = {}, enabled = true) {
   const api = useApi();
   return useQuery({
     queryKey: keys.accounts(bookId, query),
     queryFn: () => api.accounts(bookId, query),
     staleTime: 5 * 60_000,
+    enabled,
   });
 }
 
@@ -316,21 +317,23 @@ export function useAccount(bookId: string, accountId: string) {
   });
 }
 
-export function usePayees(bookId: string, query: PayeesQuery = {}) {
+export function usePayees(bookId: string, query: PayeesQuery = {}, enabled = true) {
   const api = useApi();
   return useQuery({
     queryKey: keys.payees(bookId, query),
     queryFn: () => api.payees(bookId, query),
     staleTime: 5 * 60_000,
+    enabled,
   });
 }
 
-export function useTags(bookId: string, query: TagsQuery = {}) {
+export function useTags(bookId: string, query: TagsQuery = {}, enabled = true) {
   const api = useApi();
   return useQuery({
     queryKey: keys.tags(bookId, query),
     queryFn: () => api.tags(bookId, query),
     staleTime: 5 * 60_000,
+    enabled,
   });
 }
 

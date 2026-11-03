@@ -22,5 +22,6 @@ module.exports = {
     "^@pymoney/core$": "<rootDir>/../frontend/packages/core/src/index.ts",
     "^@pymoney/core/hooks$": "<rootDir>/../frontend/packages/core/src/hooks/index.ts",
     "^@pymoney/tokens$": "<rootDir>/../frontend/packages/tokens/src/index.ts",
+    "^@pymoney/ui$": "<rootDir>/../frontend/packages/ui/src/index.ts",
   },
 };

@@ -19,6 +19,7 @@
     "@expo/metro-runtime": "~58.0.14",
     "@pymoney/core": "file:../frontend/packages/core",
     "@pymoney/tokens": "file:../frontend/packages/tokens",
+    "@pymoney/ui": "file:../frontend/packages/ui",
     "@tanstack/react-query": "^5.102.2",
     "expo": "~58.0.14",
     "expo-asset": "~58.0.16",

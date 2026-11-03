@@ -24,6 +24,8 @@ import { BookPrefs } from "../src/data/bookPrefs";
 import { BookPrefsProvider } from "../src/data/BookPrefsProvider";
 import type { KvStore } from "../src/data/kv";
 import { loadLocale, saveLocale } from "../src/data/localePrefs";
+import { PickerUsage } from "../src/data/pickerUsage";
+import { PickerUsageProvider } from "../src/data/PickerUsageProvider";
 import { SqliteKvStore } from "../src/data/sqliteKv";
 import { loadTheme, saveTheme } from "../src/data/themePrefs";
 import {
@@ -94,6 +96,7 @@ export default function RootLayout() {
   const [authReady, setAuthReady] = useState(false);
   const [kv, setKv] = useState<KvStore | null>(null);
   const [prefs, setPrefs] = useState<BookPrefs | null>(null);
+  const [usage, setUsage] = useState<PickerUsage | null>(null);
   const [event, setEvent] = useState<UnauthorizedEvent | null>(null);
 
   const auth = useMemo(() => new SecureAuthStore(), []);
@@ -141,6 +144,7 @@ export default function RootLayout() {
       if (!cancelled) {
         setKv(store);
         setPrefs(opened);
+        setUsage(new PickerUsage(store));
         setLocale(storedLocale);
         setOverride(storedTheme);
       }
@@ -171,16 +175,18 @@ export default function RootLayout() {
 
   return (
     <SchemeProvider override={override} onChange={changeOverride}>
-      {!authReady || !prefs ? (
+      {!authReady || !prefs || !usage ? (
         <Splash />
       ) : (
         <UnauthorizedProvider value={unauthorized}>
           <ApiProvider client={client} queryClient={queryClient}>
             <BookPrefsProvider prefs={prefs}>
-              <I18nProvider locale={locale} onChange={changeLocale}>
-                <ThemedStatusBar />
-                <AppStack />
-              </I18nProvider>
+              <PickerUsageProvider usage={usage}>
+                <I18nProvider locale={locale} onChange={changeLocale}>
+                  <ThemedStatusBar />
+                  <AppStack />
+                </I18nProvider>
+              </PickerUsageProvider>
             </BookPrefsProvider>
           </ApiProvider>
         </UnauthorizedProvider>
