@@ -332,6 +332,7 @@
   "Memo": "Memo",
   "Memo for {description}": "Memo voor {description}",
   "Memo of leg {n}": "Memo van regel {n}",
+  "Memo or number": "Memo of nummer",
   "Merge into": "Samenvoegen met",
   "Merge {source} into {target}? There is no undo.": "{source} samenvoegen met {target}? Dit kan niet ongedaan worden gemaakt.",
   "Merge…": "Samenvoegen…",
