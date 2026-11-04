@@ -57,6 +57,8 @@ export interface TypeaheadFieldProps {
   accountClass?: AccountClass;
   /** Filter fields: an × on the trigger to empty the selection. */
   clearable?: boolean;
+  /** Offer "New payee/tag" (write!). Off on read-only screens. */
+  creatable?: boolean;
 }
 
 /** What the engine ranks and the sheet lists. */
@@ -91,6 +93,7 @@ export function TypeaheadField({
   postableOnly = false,
   accountClass,
   clearable = false,
+  creatable = true,
 }: TypeaheadFieldProps) {
   const t = useT();
   const theme = useTheme();
@@ -145,9 +148,9 @@ export function TypeaheadField({
     () =>
       buildPickerOptions(state.query, candidates, (candidate) => candidate.keys, {
         recents,
-        allowCreate: kind !== "account",
+        allowCreate: creatable && kind !== "account",
       }),
-    [state.query, candidates, recents, kind],
+    [state.query, candidates, recents, kind, creatable],
   );
 
   // -- selection mirrors the form's value ---------------------------------

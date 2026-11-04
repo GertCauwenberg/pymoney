@@ -355,6 +355,15 @@ describe("transaction search (E2.3)", () => {
     expect(await screen.findByText("Nothing matches.")).toBeTruthy();
   });
 
+  it("filters do not create entities — the search screen is read-only", async () => {
+    stubSearch();
+    await renderRouter("app", { initialUrl: `/${book.id}/search` });
+    const a = actor();
+    await a.press(await screen.findByTestId("typeahead-payee"));
+    await fireEvent(screen.getByRole("combobox"), "changeText", "Brand New Place");
+    expect(screen.queryAllByTestId("picker-option-create")).toHaveLength(0);
+  });
+
   it("Clear wipes every criterion through the URL params", async () => {
     stubSearch();
     await renderRouter("app", {

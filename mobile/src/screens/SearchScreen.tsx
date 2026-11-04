@@ -253,6 +253,7 @@ export function SearchScreen({
         bookId={bookId}
         label={t("Payee")}
         clearable
+        creatable={false}
         selected={criteria.payee === "" ? [] : [{ id: criteria.payee, label: payeeNames.get(criteria.payee) ?? criteria.payee }]}
         onChange={(next) => set({ payee: onlyOne(next) })}
       />
@@ -261,6 +262,7 @@ export function SearchScreen({
         bookId={bookId}
         label={t("Tag")}
         clearable
+        creatable={false}
         selected={criteria.tag === "" ? [] : [{ id: criteria.tag, label: tagNames.get(criteria.tag) ?? criteria.tag }]}
         onChange={(next) => set({ tag: onlyOne(next) })}
       />
