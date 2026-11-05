@@ -27,6 +27,10 @@ export default defineConfig(({ mode }) => {
       environment: "jsdom",
       setupFiles: ["./test/setup.ts"],
       include: ["test/**/*.test.tsx", "test/**/*.test.ts"],
+      // Heavy userEvent flows run 3-5s under full-suite parallel load (they pass
+      // standalone), so vitest's 5s default times them out on a busy machine.
+      // 15s matches the budget the mobile component tests give their slow ones.
+      testTimeout: 15_000,
     },
   };
 });

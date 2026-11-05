@@ -196,6 +196,23 @@ describe("transaction detail (E2.4)", () => {
     expect(screen.queryAllByText(/999\.99/)).toHaveLength(0);
   });
 
+  it("a bare transaction shows the blanks web shows: no payee, no memo, no number", async () => {
+    stubDetail();
+    const bare = tx([split("sp-1", "chk", -8_420)], { payee_id: null, memo: "", number: "" });
+    handlers[`GET /books/${book.id}/transactions/tx-1`] = () => json(200, bare);
+    await renderRouter("app", { initialUrl: `/${book.id}/transactions/tx-1` });
+
+    // Heading falls back like web: memo first, else a plain "Transaction".
+    expect((await screen.findByTestId("transaction-heading")).props.children).toBe("Transaction");
+
+    const facts = within(screen.getByTestId("transaction-facts"));
+    expect(facts.getByText("Payee")).toBeTruthy();
+    expect(facts.getByText("Memo")).toBeTruthy();
+    expect(facts.getByText("Number")).toBeTruthy();
+    // Web's blank marker, three times over.
+    expect(facts.queryAllByText("—")).toHaveLength(3);
+  });
+
   it("a foreign leg shows its stored quantity in its own commodity", async () => {
     stubDetail();
     handlers[`GET /books/${book.id}/transactions/tx-1`] = () => json(200, txForeign);
