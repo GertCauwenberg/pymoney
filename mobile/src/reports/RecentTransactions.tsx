@@ -1,7 +1,7 @@
 /**
  * The Home recent list (E2.1): the newest transactions in a calendar 30-day
  * window, straight from `useTransactionSearch` (the same list web search
- * shows). Rows are display-only until E2.4 gives them a detail screen.
+ * shows). Rows open the transaction detail (E2.4).
  */
 import { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";

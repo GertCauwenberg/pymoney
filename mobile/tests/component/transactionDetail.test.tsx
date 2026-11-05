@@ -26,7 +26,7 @@ import { renderRouter } from "expo-router/testing-library";
 import { formatAmount } from "@pymoney/core";
 import type { Account, AccountClass, AccountType, Amount, Attachment, Payee, Split, Transaction } from "@pymoney/core";
 
-import { book, handlers, json, resetHarness, setHandlers, signIn, user } from "./harness";
+import { actor, book, handlers, json, resetHarness, setHandlers, signIn, stubBooks, user } from "./harness";
 
 /** Amounts carry a bogus `text`: if it ever reaches the screen, the byte-match fails. */
 function amt(minor: number): Amount {
@@ -262,5 +262,33 @@ describe("transaction detail (E2.4)", () => {
     await renderRouter("app", { initialUrl: `/${book.id}/transactions/tx-1` });
 
     expect(await screen.findByText("The transaction is locked.")).toBeTruthy();
+  });
+});
+
+describe("rows open the detail (E2.4)", () => {
+  it("a search result row opens the transaction", async () => {
+    stubDetail();
+    handlers[`GET /books/${book.id}/tags`] = () => json(200, []);
+    handlers[`GET /books/${book.id}/transactions/search`] = () =>
+      json(200, { has_more: false, items: [txTwoLegs], limit: 200 });
+    await renderRouter("app", { initialUrl: `/${book.id}/search?q=shop` });
+
+    await actor().press(await screen.findByTestId("search-tx-tx-1"));
+    expect(await screen.findByTestId("transaction-detail")).toBeTruthy();
+    expect(within(await screen.findByTestId("transaction-facts")).getByText("Acme Payroll")).toBeTruthy();
+  });
+
+  it("a recent row on the dashboard opens the transaction", async () => {
+    stubBooks([book]);
+    handlers[`GET /books/${book.id}/payees`] = () => json(200, payees);
+    handlers[`GET /books/${book.id}/transactions/search`] = () =>
+      json(200, { has_more: false, items: [txTwoLegs], limit: 10 });
+    handlers[`GET /books/${book.id}/transactions/tx-1`] = () => json(200, txTwoLegs);
+    handlers[`GET /books/${book.id}/transactions/tx-1/attachments`] = () => json(200, []);
+    await renderRouter("app", { initialUrl: "/" });
+
+    await actor().press(await screen.findByTestId("home-recent-tx-1"));
+    expect(await screen.findByTestId("transaction-detail")).toBeTruthy();
+    expect(within(await screen.findByTestId("transaction-facts")).getByText("Acme Payroll")).toBeTruthy();
   });
 });

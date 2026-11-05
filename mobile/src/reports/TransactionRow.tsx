@@ -1,15 +1,17 @@
 /**
- * One transaction in a list (E2.1/E2.2): date, payee/memo, and the gross
+ * One transaction in a list (E2.1/E2.2/E2.3): date, payee/memo, and the gross
  * figure through `formatAmount` — the sum of the debit legs, web's rule for
- * a transaction's amount. Shared by the Home recent list and the category
- * drill-down; rows are display-only until E2.4 gives them a detail screen.
+ * a transaction's amount. Tapping opens the transaction detail (E2.4), which
+ * is where every list in the app sends its rows.
  */
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useRouter } from "expo-router";
 
 import type { Amount, Transaction } from "@pymoney/core";
 
 import { useT } from "@pymoney/core/hooks";
 
+import { useBookId } from "../book/BookScope";
 import { useThemedStyles, type Theme } from "../theme";
 import { AmountText } from "./AmountText";
 
@@ -59,8 +61,20 @@ export function TransactionRow({
 }) {
   const t = useT();
   const styles = useThemedStyles(createStyles);
+  const bookId = useBookId();
+  const router = useRouter();
   return (
-    <View style={styles.row} testID={testID}>
+    <Pressable
+      accessibilityRole="button"
+      style={styles.row}
+      testID={testID}
+      onPress={() =>
+        router.push({
+          pathname: "/(book)/[bookId]/transactions/[transactionId]",
+          params: { bookId, transactionId: tx.id },
+        })
+      }
+    >
       <Text style={styles.when}>{tx.date}</Text>
       <View style={styles.what}>
         <Text style={styles.payee} numberOfLines={1}>
@@ -73,6 +87,6 @@ export function TransactionRow({
         ) : null}
       </View>
       <AmountText amount={grossAmount(tx)} withCommodity />
-    </View>
+    </Pressable>
   );
 }

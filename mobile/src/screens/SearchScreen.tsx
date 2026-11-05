@@ -5,7 +5,7 @@
  * names; those are picker filters), amounts are typed decimals sent exactly
  * as typed, and the criteria themselves live in the route's params so a
  * search can be refined, bookmarked or shared. Results are web's search list;
- * rows are display-only until E2.4 gives them a detail screen.
+ * rows open the transaction detail (E2.4).
  */
 import { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";

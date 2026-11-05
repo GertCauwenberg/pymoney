@@ -1,8 +1,8 @@
 /**
  * The category drill-down (E2.2): exactly what web search returns for
  * `account_id` + `include_children` + the selected dates — the same
- * `useTransactionSearch` criteria, same rows, same gross figures. Rows are
- * display-only until E2.4 gives them a detail screen.
+ * `useTransactionSearch` criteria, same rows, same gross figures. Rows open
+ * the transaction detail (E2.4).
  */
 import { useMemo } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
