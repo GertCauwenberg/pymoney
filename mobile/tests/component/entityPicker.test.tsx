@@ -3,7 +3,7 @@
  * EntityPicker: the golden fixtures (docs/entity-picker-fixtures.json) ranked
  * exactly as the engine says, *through the RN listbox* — no client may
  * re-sort or distort the order. Plus create-on-the-fly resolving to the
- * server's id, the 200ms debounce policy, and the combobox/listbox a11y
+ * server's id, the 200ms debounce policy, and the combobox/list a11y
  * roles.
  *
  * Interactions follow the house convention: `actor()` (userEvent) with fake
@@ -188,18 +188,19 @@ describe("debounce policy", () => {
 });
 
 describe("accessibility", () => {
-  it("exposes a combobox field over a listbox of individually reachable rows", async () => {
+  it("exposes a combobox field over a list of individually reachable rows", async () => {
     setHandlers({
       [`GET /books/${book.id}/payees`]: () => json(200, [{ id: "p", name: "Gas Station" }]),
     });
     await renderField();
     await openPicker("payee");
     expect(screen.getByRole("combobox")).toBeTruthy();
-    // The listbox container is deliberately not `accessible` — that would
+    // The container is deliberately not `accessible` — that would
     // merge its rows into one VoiceOver element — so `getByRole` cannot see
-    // it; the documented role is asserted on the element instead.
-    const listbox = screen.getByTestId("picker-listbox");
-    expect(listbox.props.accessibilityRole).toBe("listbox");
+    // it; the documented role is asserted on the element instead. ("list",
+    // not "listbox": RN rejects the ARIA-only name on Android.)
+    const list = screen.getByTestId("picker-listbox");
+    expect(list.props.accessibilityRole).toBe("list");
     expect(screen.getAllByRole("button", { name: "Gas Station" })).toHaveLength(1);
   }, 15_000);
 });

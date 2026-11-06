@@ -188,7 +188,10 @@ export function EntityPicker<T extends { id: string }>({
             </Text>
           ) : null}
 
-          <View accessibilityRole="listbox" testID="picker-listbox" style={styles.list}>
+          {/* RN's role set has no "listbox" (ARIA-only) — Android rejects it at
+              view creation. "list" is the supported container role; the rows
+              stay individually reachable buttons. */}
+          <View accessibilityRole="list" testID="picker-listbox" style={styles.list}>
             <FlatList
               ref={listRef}
               data={options as PickerOption<T>[]}
