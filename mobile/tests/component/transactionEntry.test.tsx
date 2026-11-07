@@ -153,6 +153,26 @@ const payees: Payee[] = [
     notes: "",
     revision: 1,
   },
+  // Two payees whose usual category is no longer postable. The leg picker
+  // filters those out, but a default account can still walk one into a draft.
+  {
+    id: "pay-ph",
+    name: "Placeholder Payee",
+    address: "",
+    default_account_id: "assets",
+    match_keys: [],
+    notes: "",
+    revision: 1,
+  },
+  {
+    id: "pay-old",
+    name: "Closed Payee",
+    address: "",
+    default_account_id: "old",
+    match_keys: [],
+    notes: "",
+    revision: 1,
+  },
 ];
 
 const tags: Tag[] = [{ id: "tag-fun", name: "Fun", notes: "", colour: null, closed: false, revision: 1 }];
@@ -309,6 +329,50 @@ describe("transaction entry (E3.1)", () => {
     expect(await screen.findByTestId("picker-option-chk")).toBeTruthy();
     expect(screen.queryByTestId("picker-option-assets")).toBeNull();
     expect(screen.queryByTestId("picker-option-old")).toBeNull();
+  });
+
+  it("a placeholder account that still reaches the draft is blocked with validateDraft's message", async () => {
+    stubEntry();
+    await openEntry();
+
+    // The payee's usual category is a placeholder: the picker would never
+    // offer it, but the prefill writes it, and the form must then refuse it.
+    await pickPayee("pay-ph");
+    await screen.findByText("Assets");
+    await actor().press(screen.getByTestId("entry-submit"));
+
+    expect(screen.getByText("Assets is a placeholder and takes no postings.")).toBeTruthy();
+    expect(createCalls()).toHaveLength(0);
+  });
+
+  it("a closed account that still reaches the draft is blocked with validateDraft's message", async () => {
+    stubEntry();
+    await openEntry();
+
+    await pickPayee("pay-old");
+    await screen.findByText("Expenses:Old");
+    await actor().press(screen.getByTestId("entry-submit"));
+
+    expect(screen.getByText("Expenses:Old is closed.")).toBeTruthy();
+    expect(createCalls()).toHaveLength(0);
+  });
+
+  it("an entry whose filled legs do not sum to zero is sent — web has no client-side message for it", async () => {
+    stubEntry();
+    handlers[`POST /books/${book.id}/transactions`] = () =>
+      json(422, { error: { type: "unbalanced", message: "Legs do not sum to zero.", status: 422 } });
+    await openEntry();
+
+    await pickLegAccount(0, "food");
+    await actor().type(screen.getByTestId("entry-leg-0-value"), "84.20");
+    await pickLegAccount(1, "chk");
+    await actor().type(screen.getByTestId("entry-leg-1-value"), "-1.00");
+    await actor().press(screen.getByTestId("entry-submit"));
+
+    // The footer has been saying "off by 83.20"; the request still goes out
+    // and the server's refusal is the message, verbatim.
+    expect(createCalls()).toHaveLength(1);
+    expect(await screen.findByText("Legs do not sum to zero.")).toBeTruthy();
   });
 
   it("a two-leg expense posts exact decimals with a client UUIDv7 and an Idempotency-Key, and lands on the detail", async () => {
