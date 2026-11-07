@@ -325,7 +325,7 @@ export function DraftForm({
         {balance.blank ? (
           <AmountText amount={balanceAmount(-balance.sum, currency)} />
         ) : balance.sum === 0n ? null : (
-          <AmountText amount={balanceAmount(balance.sum, currency)} />
+          <AmountText amount={balanceAmount(balance.sum, currency)} style={styles.footerNegative} />
         )}
       </View>
 
