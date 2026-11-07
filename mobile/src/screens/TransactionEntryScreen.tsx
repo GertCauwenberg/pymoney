@@ -52,8 +52,10 @@ export function TransactionEntryScreen() {
 
   const book = useBook(bookId);
   const commodities = useCommodities(bookId).data ?? [];
-  const accounts = useAccounts(bookId).data ?? [];
-  const payees = usePayees(bookId).data ?? [];
+  const accountsQuery = useAccounts(bookId);
+  const payeesQuery = usePayees(bookId);
+  const accounts = accountsQuery.data ?? [];
+  const payees = payeesQuery.data ?? [];
   const tags = useTags(bookId).data ?? [];
 
   const [draft, setDraft] = useState<TransactionDraft>(() => newDraft("", today()));
@@ -81,11 +83,16 @@ export function TransactionEntryScreen() {
       return;
     }
     if (payeeId === prefilled.current || currency === undefined) return;
-    const payee = payees.find((p) => p.id === payeeId);
-    if (payee === undefined) return; // the list is not loaded yet; try again when it is
+    // Both lists must be resolved before this counts as done: the category
+    // fill has to recognise the payee's default account, and depending on
+    // `data ?? []` would give the effect a new identity every render while a
+    // query is in flight — each re-run's cleanup cancelling the lookup.
+    const known = accountsQuery.data;
+    const payee = payeesQuery.data?.find((p) => p.id === payeeId);
+    if (payee === undefined || known === undefined) return;
     prefilled.current = payeeId;
     const defaultAccountId = payee.default_account_id ?? null;
-    setDraft((d) => prefillCategory(d, defaultAccountId, new Set(accounts.map((a) => a.id))));
+    setDraft((d) => prefillCategory(d, defaultAccountId, new Set(known.map((a) => a.id))));
     let cancelled = false;
     void (async () => {
       try {
@@ -100,7 +107,7 @@ export function TransactionEntryScreen() {
     return () => {
       cancelled = true;
     };
-  }, [payeeId, payees, accounts, currency, api, bookId]);
+  }, [payeeId, payeesQuery.data, accountsQuery.data, currency, api, bookId]);
 
   // `DraftForm` only calls this when `validateDraft` is happy.
   const submit = () => {
