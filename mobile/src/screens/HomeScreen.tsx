@@ -93,7 +93,7 @@ export function HomeScreen() {
           <Pressable
             accessibilityRole="button"
             style={styles.action}
-            onPress={() => router.push({ pathname: "/(book)/[bookId]/(tabs)/add", params: { bookId } })}
+            onPress={() => router.push({ pathname: "/(book)/[bookId]/transactions/new", params: { bookId } })}
             testID="home-quick-add"
           >
             <Text style={styles.actionText}>{t("Add transaction")}</Text>

@@ -6,8 +6,8 @@
  *   computed with the very same core calls the web report uses
  * - every figure goes through `formatAmount` — fixture `Amount.text` is
  *   deliberately bogus and must never reach the screen
- * - quick actions: Add transaction opens the Add tab; Scan receipt stays
- *   disabled until E4
+ * - quick actions: Add transaction opens the entry form (E3.1); Scan receipt
+ *   stays disabled until E4
  * - recent transactions: a calendar 30-day window on the search request, and
  *   the rows show payee/memo and the gross figure like web's search list
  * - the sync status chip is on the dashboard (its state is E5's)
@@ -27,6 +27,7 @@ import type {
   AccountClass,
   AccountType,
   Amount,
+  Commodity,
   Payee,
   ReportRow,
   Split,
@@ -162,6 +163,19 @@ const payees: Payee[] = [
   },
 ];
 
+const eur: Commodity = {
+  id: "eur",
+  code: "EUR",
+  name: "Euro",
+  kind: "CURRENCY",
+  symbol: "€",
+  minor_unit_factor: 100,
+  display_precision: 2,
+  isin: null,
+  quote_source: null,
+  revision: 1,
+};
+
 const txGroceries = tx("tx-groceries", "2026-01-14", "pay-groceries", "weekly shop", [
   split("sp-1", "acc-checking", -4_250),
   split("sp-2", "acc-visa", 4_250),
@@ -181,6 +195,9 @@ function stubHome(search: unknown = { has_more: false, items: [txGroceries, txCo
     [`GET /books/${book.id}/reports/balance-sheet`]: () => json(200, sheet),
     [`GET /books/${book.id}/transactions/search`]: () => json(200, search),
     [`GET /books/${book.id}/payees`]: () => json(200, payees),
+    // The entry form (E3.1) that "Add transaction" opens reads these too.
+    [`GET /books/${book.id}/commodities`]: () => json(200, [eur]),
+    [`GET /books/${book.id}/tags`]: () => json(200, []),
   });
 }
 
@@ -237,7 +254,7 @@ describe("home dashboard (E2.1)", () => {
     expect(screen.getByTestId("home-book-name").props.children).toBe(book.name);
   });
 
-  it("quick actions: Add transaction opens the Add tab; Scan receipt is disabled until E4", async () => {
+  it("quick actions: Add transaction opens the entry form; Scan receipt is disabled until E4", async () => {
     stubHome();
     await renderRouter("app", { initialUrl: "/" });
     expect(await screen.findByTestId("home-quick-add")).toBeTruthy();
@@ -245,7 +262,7 @@ describe("home dashboard (E2.1)", () => {
     expect(screen.getByTestId("home-quick-scan").props.accessibilityState).toEqual({ disabled: true });
 
     await actor().press(screen.getByTestId("home-quick-add"));
-    expect(await screen.findByTestId("add-tab")).toBeTruthy();
+    expect(await screen.findByTestId("transaction-entry")).toBeTruthy();
   });
 
   it("recent transactions cover a calendar 30-day window and read like web's list", async () => {
