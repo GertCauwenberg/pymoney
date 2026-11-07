@@ -101,6 +101,9 @@ function createStyles(theme: Theme) {
       fontSize: 14,
       color: theme.colors.muted,
     },
+    footerNegative: {
+      color: theme.colors.negative,
+    },
     hint: {
       fontSize: 12,
       color: theme.colors.muted,
@@ -314,7 +317,9 @@ export function DraftForm({
       </Pressable>
 
       <View style={styles.footer} testID="entry-balance">
-        <Text style={styles.footerText}>
+        <Text
+          style={[styles.footerText, balance.blank || balance.sum === 0n ? null : styles.footerNegative]}
+        >
           {balance.blank ? t("blank leg gets") : balance.sum === 0n ? t("balanced") : t("off by")}
         </Text>
         {balance.blank ? (
