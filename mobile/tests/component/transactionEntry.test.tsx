@@ -495,4 +495,25 @@ describe("transaction entry (E3.1)", () => {
     await screen.findByText("Expenses:Food");
     expect(screen.getByTestId("entry-leg-1-value").props.value).toBe("1.00");
   });
+
+  it("clearing the payee re-arms the prefill", async () => {
+    stubEntry({
+      has_more: false,
+      limit: 10,
+      items: [tx("tx-old", "pay-gro", [split("sp-1", "chk", amt(-4_250)), split("sp-2", "food", amt(4_250))])],
+    });
+    await openEntry();
+
+    await pickPayee("pay-gro");
+    expect(await screen.findByDisplayValue("42.50")).toBeTruthy();
+
+    // The user wipes the amount and changes their mind about the payee: a
+    // second pick of the same payee fills the blanks again.
+    const a = actor();
+    await a.clear(screen.getByTestId("entry-leg-1-value"));
+    await a.press(screen.getByTestId("typeahead-payee-clear"));
+    await pickPayee("pay-gro");
+
+    expect(await screen.findByDisplayValue("42.50")).toBeTruthy();
+  });
 });
