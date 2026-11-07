@@ -13,9 +13,17 @@
 import { minorToDecimal } from "@pymoney/core";
 import type { Transaction, TransactionDraft } from "@pymoney/core";
 
-/** The category leg: the first leg after the first with no account yet. */
-export function prefillCategory(draft: TransactionDraft, defaultAccountId: string | null | undefined): TransactionDraft {
-  if (!defaultAccountId) return draft;
+/**
+ * The category leg: the first leg after the first with no account yet. A
+ * `defaultAccountId` the book no longer has is ignored, as on web — writing
+ * it would leave the draft blocked on "Unknown account." forever.
+ */
+export function prefillCategory(
+  draft: TransactionDraft,
+  defaultAccountId: string | null | undefined,
+  known: ReadonlySet<string>,
+): TransactionDraft {
+  if (!defaultAccountId || !known.has(defaultAccountId)) return draft;
   const index = draft.legs.findIndex((leg, i) => i > 0 && leg.account_id === "");
   if (index < 0) return draft;
   return {

@@ -72,20 +72,33 @@ function previous(splits: Split[]): Transaction {
 }
 
 describe("prefillCategory", () => {
+  const known = new Set(["chk", "food", "cash"]);
+
   it("fills the first blank leg after the first with the payee's default account", () => {
-    const next = prefillCategory(draft([leg({ key: "a", account_id: "chk" }), leg({ key: "b" }), leg({ key: "c" })]), "food");
+    const next = prefillCategory(
+      draft([leg({ key: "a", account_id: "chk" }), leg({ key: "b" }), leg({ key: "c" })]),
+      "food",
+      known,
+    );
     expect(next.legs.map((l) => l.account_id)).toEqual(["chk", "food", ""]);
   });
 
   it("never writes the first leg, and never overwrites a chosen account", () => {
-    const next = prefillCategory(draft([leg({ key: "a" }), leg({ key: "b", account_id: "cash" }), leg({ key: "c" })]), "food");
+    const next = prefillCategory(
+      draft([leg({ key: "a" }), leg({ key: "b", account_id: "cash" }), leg({ key: "c" })]),
+      "food",
+      known,
+    );
     expect(next.legs.map((l) => l.account_id)).toEqual(["", "cash", "food"]);
   });
 
-  it("is a no-op without a default account or without a blank leg", () => {
+  it("is a no-op without a default account, without a blank leg, or for an account the book no longer has", () => {
     const two = draft([leg({ key: "a", account_id: "chk" }), leg({ key: "b", account_id: "cash" })]);
-    expect(prefillCategory(two, "food")).toBe(two);
-    expect(prefillCategory(two, null)).toBe(two);
+    expect(prefillCategory(two, "food", known)).toBe(two);
+    expect(prefillCategory(two, null, known)).toBe(two);
+    // A stale default_account_id must not become "Unknown account." for ever.
+    const blank = draft([leg({ key: "a", account_id: "chk" }), leg({ key: "b" })]);
+    expect(prefillCategory(blank, "gone", known)).toBe(blank);
   });
 });
 

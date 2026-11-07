@@ -71,15 +71,21 @@ export function TransactionEntryScreen() {
   // Two steps, because the amount comes from the payee's last transaction:
   // the category lands immediately, the amount once the lookup answers. Both
   // write blank fields only, and both read the draft at apply time so typing
-  // in the meantime is never clobbered.
+  // in the meantime is never clobbered. A payee is pre-filled once per
+  // selection — clearing the field arms it again.
   const payeeId = draft.payee_id;
   const prefilled = useRef<string | null>(null);
   useEffect(() => {
-    if (payeeId === null || payeeId === prefilled.current || currency === undefined) return;
+    if (payeeId === null) {
+      prefilled.current = null;
+      return;
+    }
+    if (payeeId === prefilled.current || currency === undefined) return;
+    const payee = payees.find((p) => p.id === payeeId);
+    if (payee === undefined) return; // the list is not loaded yet; try again when it is
     prefilled.current = payeeId;
-    const payee = payees.find((p) => p.id === payeeId) ?? null;
-    const defaultAccountId = payee?.default_account_id ?? null;
-    setDraft((d) => prefillCategory(d, defaultAccountId));
+    const defaultAccountId = payee.default_account_id ?? null;
+    setDraft((d) => prefillCategory(d, defaultAccountId, new Set(accounts.map((a) => a.id))));
     let cancelled = false;
     void (async () => {
       try {
@@ -94,7 +100,7 @@ export function TransactionEntryScreen() {
     return () => {
       cancelled = true;
     };
-  }, [payeeId, payees, currency, api, bookId]);
+  }, [payeeId, payees, accounts, currency, api, bookId]);
 
   // `DraftForm` only calls this when `validateDraft` is happy.
   const submit = () => {
