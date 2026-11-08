@@ -1,17 +1,18 @@
 /**
  * The real device store (E1.2): one small `kv` table in `pymoney.db`, the same
- * database the offline mirror (E5.1) will grow. Kept behind `KvStore` so jest
- * never loads the native module.
+ * database the offline mirror (E5.1) grew. Kept behind `KvStore` and fed the
+ * shared `SqliteDb` handle (see `openDeviceDb`) so jest never loads the
+ * native module and the mirror and kv never fight over one file.
  */
-import * as SQLite from "expo-sqlite";
+import type { SqliteDb } from "../offline/mirror";
 
 import type { KvStore } from "./kv";
 
 export class SqliteKvStore implements KvStore {
-  private constructor(private readonly db: SQLite.SQLiteDatabase) {}
+  private constructor(private readonly db: SqliteDb) {}
 
-  static async open(): Promise<SqliteKvStore> {
-    const db = await SQLite.openDatabaseAsync("pymoney.db");
+  /** Wrap the shared device handle; creates the `kv` table beside the mirror. */
+  static async from(db: SqliteDb): Promise<SqliteKvStore> {
     await db.execAsync(
       "CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)",
     );

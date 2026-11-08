@@ -20,12 +20,20 @@ export async function openDatabaseAsync(_name: string) {
       }
     },
 
+    async getAllAsync<T>(_source: string, ..._params: unknown[]): Promise<T[]> {
+      return [] as T[];
+    },
+
     async getFirstAsync<T>(source: string, ...params: unknown[]): Promise<T | null> {
       if (source.includes("SELECT value FROM kv")) {
         const key = String(params[0]);
         return (key in mockKv ? { value: mockKv[key] } : null) as T | null;
       }
       return null;
+    },
+
+    async withTransactionAsync(task: () => Promise<void>): Promise<void> {
+      await task();
     },
   };
 }

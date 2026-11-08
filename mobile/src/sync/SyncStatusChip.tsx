@@ -1,29 +1,14 @@
 /**
- * Sync status chip (E2.1) and the state seam E5 fills. Until the mirror pull
- * and the outbox land, every read is a live API call and nothing is queued:
- * `useSyncStatus` is the stub below. E5 replaces it with real state (pending
- * writes, rejected writes, last sync) and the chip keeps its shape.
+ * Sync status chip (E2.1), rendered from `useSyncStatus` (E5.1): the pull
+ * state and the last sync time. Pending/rejected counts arrive with the
+ * outbox (E5.3), stale stamps with E5.2.
  */
 import { StyleSheet, Text, View } from "react-native";
 
 import { useT } from "@pymoney/core/hooks";
 
 import { useThemedStyles, type Theme } from "../theme";
-
-export interface SyncStatus {
-  /** What the figures on screen are: live API for now. */
-  state: "online";
-  /** Writes waiting to replay (E5.3). */
-  pending: number;
-  /** Rejected writes awaiting repair (E5.3). */
-  rejected: number;
-}
-
-const LIVE: SyncStatus = { state: "online", pending: 0, rejected: 0 };
-
-export function useSyncStatus(): SyncStatus {
-  return LIVE;
-}
+import { useSyncStatus } from "./SyncProvider";
 
 function createStyles(theme: Theme) {
   return StyleSheet.create({
@@ -43,6 +28,12 @@ function createStyles(theme: Theme) {
       borderRadius: 4,
       backgroundColor: theme.colors.positive,
     },
+    dotBusy: {
+      backgroundColor: theme.colors.accent,
+    },
+    dotError: {
+      backgroundColor: theme.colors.negative,
+    },
     label: {
       fontSize: 12,
       fontWeight: "600",
@@ -54,11 +45,17 @@ function createStyles(theme: Theme) {
 export function SyncStatusChip() {
   const t = useT();
   const styles = useThemedStyles(createStyles);
+  const { state } = useSyncStatus();
+  const label = state === "syncing" ? t("Syncing…") : state === "error" ? t("Sync failed") : t("Online");
   return (
     <View style={styles.chip} testID="home-sync-chip">
-      <View style={styles.dot} />
-      {/* Reads `useSyncStatus` (E5) for pending / rejected counts when they exist. */}
-      <Text style={styles.label}>{t("Online")}</Text>
+      <View
+        style={[
+          styles.dot,
+          state === "syncing" ? styles.dotBusy : state === "error" ? styles.dotError : null,
+        ]}
+      />
+      <Text style={styles.label}>{label}</Text>
     </View>
   );
 }

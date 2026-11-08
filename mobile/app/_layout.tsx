@@ -33,6 +33,10 @@ import { PickerUsage } from "../src/data/pickerUsage";
 import { PickerUsageProvider } from "../src/data/PickerUsageProvider";
 import { SqliteKvStore } from "../src/data/sqliteKv";
 import { loadTheme, saveTheme } from "../src/data/themePrefs";
+import { SqliteReplicaStore } from "../src/offline/db";
+import { openDeviceDb } from "../src/offline/openDevice";
+import { SyncEngine } from "../src/offline/sync";
+import { SyncProvider } from "../src/sync/SyncProvider";
 import {
   SchemeProvider,
   useColorSchemeName,
@@ -102,6 +106,7 @@ export default function RootLayout() {
   const [kv, setKv] = useState<KvStore | null>(null);
   const [prefs, setPrefs] = useState<BookPrefs | null>(null);
   const [usage, setUsage] = useState<PickerUsage | null>(null);
+  const [replica, setReplica] = useState<SqliteReplicaStore | null>(null);
   const [event, setEvent] = useState<UnauthorizedEvent | null>(null);
 
   const auth = useMemo(() => new SecureAuthStore(), []);
@@ -124,6 +129,18 @@ export default function RootLayout() {
 
   const client = useMemo(() => createApiClient({ auth, onUnauthorized }), [auth, onUnauthorized]);
 
+  // E5.1: the sync engine pulls the pinned book's mirror over the changelog.
+  const engine = useMemo(
+    () =>
+      replica
+        ? new SyncEngine({
+            store: replica,
+            fetchPage: (bookId, since) => client.changes(bookId, { since, limit_rows: 2000 }),
+          })
+        : null,
+    [replica, client],
+  );
+
   useEffect(() => {
     let cancelled = false;
     void auth.ready().then(() => {
@@ -134,14 +151,15 @@ export default function RootLayout() {
     };
   }, [auth]);
 
-  // E1.2: the book prefs live in the same `pymoney.db` the offline mirror
-  // (E5.1) will use. Hydrated before the first screen so the initial-book
-  // redirect never races the read. The UI language and colour scheme come
-  // from the same table.
+  // E1.2/E5.1: one device database holds the book prefs, the UI language,
+  // the colour scheme and the offline mirror. Hydrated before the first
+  // screen so the initial-book redirect never races the read and the sync
+  // engine has its store.
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const store = await SqliteKvStore.open();
+      const db = await openDeviceDb();
+      const store = await SqliteKvStore.from(db);
       const opened = new BookPrefs(store);
       await opened.hydrate();
       const storedLocale = await loadLocale(store);
@@ -150,6 +168,7 @@ export default function RootLayout() {
         setKv(store);
         setPrefs(opened);
         setUsage(new PickerUsage(store));
+        setReplica(new SqliteReplicaStore(db));
         setLocale(storedLocale);
         setOverride(storedTheme);
       }
@@ -180,18 +199,20 @@ export default function RootLayout() {
 
   return (
     <SchemeProvider override={override} onChange={changeOverride}>
-      {!authReady || !prefs || !usage ? (
+      {!authReady || !prefs || !usage || !engine ? (
         <Splash />
       ) : (
         <UnauthorizedProvider value={unauthorized}>
           <ApiProvider client={client} queryClient={queryClient}>
             <BookPrefsProvider prefs={prefs}>
-              <PickerUsageProvider usage={usage}>
-                <I18nProvider locale={locale} onChange={changeLocale}>
-                  <ThemedStatusBar />
-                  <AppStack />
-                </I18nProvider>
-              </PickerUsageProvider>
+              <SyncProvider engine={engine}>
+                <PickerUsageProvider usage={usage}>
+                  <I18nProvider locale={locale} onChange={changeLocale}>
+                    <ThemedStatusBar />
+                    <AppStack />
+                  </I18nProvider>
+                </PickerUsageProvider>
+              </SyncProvider>
             </BookPrefsProvider>
           </ApiProvider>
         </UnauthorizedProvider>

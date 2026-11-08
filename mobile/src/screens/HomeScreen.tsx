@@ -4,7 +4,7 @@
  * the scan action (E4), the BudgetCard slot (E6.1). The book name stays on
  * screen: it is what proves a book switch reloaded the tabs (E1.2).
  */
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 
 import { useBook, useT } from "@pymoney/core/hooks";
@@ -12,6 +12,7 @@ import { useBook, useT } from "@pymoney/core/hooks";
 import { useBookId } from "../book/BookScope";
 import { BalanceSummary } from "../reports/BalanceSummary";
 import { RecentTransactions } from "../reports/RecentTransactions";
+import { useSyncNow, useSyncStatus } from "../sync/SyncProvider";
 import { SyncStatusChip } from "../sync/SyncStatusChip";
 import { useThemedStyles, type Theme } from "../theme";
 
@@ -77,8 +78,20 @@ export function HomeScreen() {
   const styles = useThemedStyles(createStyles);
   const bookId = useBookId();
   const book = useBook(bookId);
+  const syncNow = useSyncNow();
+  const { state } = useSyncStatus();
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScrollView
+      contentContainerStyle={styles.container}
+      testID="home-scroll"
+      refreshControl={
+        <RefreshControl
+          refreshing={state === "syncing"}
+          onRefresh={syncNow}
+          testID="home-refresh"
+        />
+      }
+    >
       <View style={styles.heading}>
         <Text style={styles.name} testID="home-book-name">
           {book.data?.name ?? ""}

@@ -9,6 +9,7 @@
       "@pymoney/core/hooks": ["../frontend/packages/core/src/hooks/index.ts"],
       "@pymoney/tokens": ["../frontend/packages/tokens/src/index.ts"],
       "@pymoney/ui": ["../frontend/packages/ui/src/index.ts"],
+      "@pymoney/sync": ["../frontend/packages/sync/src/index.ts"],
       "react-native": ["./node_modules/react-native/types_generated/index.d.ts"]
     }
   },

@@ -1,14 +1,12 @@
 /**
  * The `ReplicaStore` over the SQLite mirror (E5.1). The SQL lives in
- * `mirror.ts`; this file is the contract glue plus `openDeviceDb` for the real
- * device handle (`pymoney.db`, the same database as the `kv` table). Tests
- * construct the store over any `SqliteDb` — a `node:sqlite` adapter runs the
- * real SQL without a native module.
+ * `mirror.ts`, the device handle in `openDevice.ts`; this file is the
+ * contract glue. Tests construct the store over any `SqliteDb` — a
+ * `node:sqlite` adapter runs the real SQL without a native module.
  */
 import type { EntityKind, MirrorState, MirrorStateOf, ReplicaStore } from "@pymoney/sync";
 
 import {
-  MIRROR_DDL,
   readState,
   readWatermark,
   removeEntity,
@@ -19,14 +17,6 @@ import {
 } from "./mirror";
 
 export type { SqliteDb } from "./mirror";
-
-/** Open the device database and grow the mirror schema beside `kv`. */
-export async function openDeviceDb(): Promise<SqliteDb> {
-  const SQLite = await import("expo-sqlite");
-  const db = await SQLite.openDatabaseAsync("pymoney.db");
-  await db.execAsync(MIRROR_DDL);
-  return db;
-}
 
 export class SqliteReplicaStore implements ReplicaStore {
   constructor(private readonly db: SqliteDb) {}
