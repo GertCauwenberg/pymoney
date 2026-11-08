@@ -74,6 +74,7 @@ import type {
   RegisterQuery,
   Session,
   StatementImport,
+  SyncPage,
   Tag,
   TagIn,
   TagPatch,
@@ -707,6 +708,18 @@ export class ApiClient {
   /** Who changed what, newest first; for one entity when `entityId` is given. */
   history(bookId: string, query: { entity_id?: string; limit?: number } = {}): Promise<Change[]> {
     return this.get<Change[]>(`/books/${bookId}/history${queryString(query)}`);
+  }
+
+  /**
+   * The replica pull: one page of revision batches after `since` (0 for a full
+   * initial pull). Keep calling with the previous page's `to_revision` while
+   * `complete` is false. A revision is never split across pages.
+   */
+  changes(
+    bookId: string,
+    query: { since?: number; limit_revisions?: number; limit_rows?: number } = {},
+  ): Promise<SyncPage> {
+    return this.get<SyncPage>(`/books/${bookId}/changes${queryString(query)}`);
   }
 
   transaction(bookId: string, transactionId: string): Promise<Transaction> {

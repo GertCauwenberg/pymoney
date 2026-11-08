@@ -47,6 +47,15 @@ describe("ApiClient", () => {
     expect(calls[0]?.init.credentials).toBe("include");
   });
 
+  it("builds the changelog pull URL, including a zero watermark", async () => {
+    const { fetch, calls } = fakeFetch([
+      { status: 200, body: { batches: [], complete: true, from_revision: 0, to_revision: 0, head: 0 } },
+    ]);
+    const api = new ApiClient({ baseUrl: "/api", fetch });
+    await api.changes("b1", { since: 0, limit_rows: 2000 });
+    expect(calls[0]?.url).toBe("/api/books/b1/changes?since=0&limit_rows=2000");
+  });
+
   it("in cookie mode keeps the CSRF token and sends it only on unsafe methods", async () => {
     const { fetch, calls } = fakeFetch([
       { status: 200, body: session },
