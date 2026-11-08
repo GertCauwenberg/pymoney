@@ -1,7 +1,7 @@
 import type { ExpoConfig, ConfigContext } from "expo/config";
 
 /**
- * E0.1 workspace scaffold. Bundle ids `org.pymoney.mobile` (decided);
+ * Bundle ids `org.pymoney.mobile`;
  * device floor iOS 16+ / Android 10+ (API 29); phone widths only.
  */
 export default ({ config }: ConfigContext): ExpoConfig => ({

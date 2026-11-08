@@ -1,5 +1,5 @@
 /**
- * Component layer (E0.5): jest-expo + @testing-library/react-native.
+ * Component layer: jest-expo + @testing-library/react-native.
  * Pure logic stays in tests/pure (vitest) — keep RN imports out of that tree.
  *
  * transformIgnorePatterns intentionally omitted: jest-expo's preset already

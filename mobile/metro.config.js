@@ -1,5 +1,5 @@
 /**
- * E0.0 spike: Metro must resolve `@pymoney/core` out of the `frontend/`
+ * Metro must resolve `@pymoney/core` out of the `frontend/`
  * npm workspace from this Expo app at the repository root.
  *
  *   mobile/                  <- projectRoot

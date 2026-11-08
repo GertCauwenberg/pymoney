@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
 /**
- * Pure-logic layer (E0.5): no React Native imports, so this runs on any Node
+ * Pure-logic layer: no React Native imports, so this runs on any Node
  * host including the Linux CI runner. Component tests live in
  * `tests/component/` under jest-expo.
  */

@@ -10,7 +10,7 @@ export const API_BASE = process.env.EXPO_PUBLIC_API_BASE ?? "http://127.0.0.1:80
 
 /**
  * The web app — where onboarding lives (book creation, registration). Mobile
- * v1 links there rather than duplicating those flows (E1.2 empty state).
+ * v1 links there rather than duplicating those flows.
  */
 export const WEB_BASE = process.env.EXPO_PUBLIC_WEB_BASE ?? "http://127.0.0.1:5173";
 
