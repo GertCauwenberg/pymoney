@@ -131,22 +131,23 @@ export type MirrorStateOf<K extends EntityKind> = {
  *
  * `transaction` is the atomicity boundary of one `SyncBatchOut`: when `fn`
  * throws, none of its writes survive. Implementations must not nest.
+ *
+ * Writes are scoped to one book (the mirror holds at most one at a time, the
+ * pinned one) and rows carry that `bookId`; `wipe` drops the whole mirror and
+ * is how a pin change and a divergence heal start over.
  */
 export interface ReplicaStore {
   transaction<T>(fn: () => Promise<T>): Promise<T>;
   /** Idempotent upsert: same entity id overwrites the same row. */
-  upsert<K extends EntityKind>(kind: K, entity: MirrorStateOf<K>): Promise<void>;
+  upsert<K extends EntityKind>(bookId: string, kind: K, entity: MirrorStateOf<K>): Promise<void>;
   /** Idempotent removal. Unknown ids are a no-op. */
-  remove(kind: EntityKind, id: string): Promise<void>;
+  remove(bookId: string, kind: EntityKind, id: string): Promise<void>;
   /** The book's applied revision, or null for "never pulled". */
   getWatermark(bookId: string): Promise<number | null>;
   /** Advance the watermark after a page applied; `pulledAt` is ISO-8601. */
   setWatermark(bookId: string, revision: number, pulledAt: string): Promise<void>;
-  /**
-   * Drop every mirrored row and every watermark. The mirror holds at most one
-   * book (the pinned one), so this is "start over", not "drop one book".
-   */
+  /** Drop every mirrored row and every watermark. */
   wipe(): Promise<void>;
-  /** The canonical state, for conformance fixtures and diagnostics. */
-  snapshot(): Promise<MirrorState>;
+  /** The canonical state of one book, for conformance fixtures and diagnostics. */
+  snapshot(bookId: string): Promise<MirrorState>;
 }

@@ -9,7 +9,6 @@ import type {
   MirrorStateOf,
   ReplicaStore,
 } from "../src";
-import { BATCH_FIELD } from "../src";
 
 const KINDS: EntityKind[] = [
   "BOOK",
@@ -23,15 +22,13 @@ const KINDS: EntityKind[] = [
   "TRANSACTION",
 ];
 
+type Row = { id: string };
+
 export class MemoryReplicaStore implements ReplicaStore {
   /** `"upsert:KIND:id"` / `"remove:KIND:id"` in call order. */
   readonly opLog: string[] = [];
-  private rows = new Map<EntityKind, Map<string, { id: string }>>();
+  private rows = new Map<string, Map<EntityKind, Map<string, Row>>>();
   private marks = new Map<string, { revision: number; pulledAt: string }>();
-
-  constructor() {
-    for (const kind of KINDS) this.rows.set(kind, new Map());
-  }
 
   async transaction<T>(fn: () => Promise<T>): Promise<T> {
     const rows = this.cloneRows();
@@ -47,14 +44,14 @@ export class MemoryReplicaStore implements ReplicaStore {
     }
   }
 
-  async upsert<K extends EntityKind>(kind: K, entity: MirrorStateOf<K>): Promise<void> {
+  async upsert<K extends EntityKind>(bookId: string, kind: K, entity: MirrorStateOf<K>): Promise<void> {
     this.opLog.push(`upsert:${kind}:${entity.id}`);
-    this.rowsOf(kind).set(entity.id, structuredClone(entity) as { id: string });
+    this.rowsOf(bookId, kind).set(entity.id, structuredClone(entity) as Row);
   }
 
-  async remove(kind: EntityKind, id: string): Promise<void> {
+  async remove(bookId: string, kind: EntityKind, id: string): Promise<void> {
     this.opLog.push(`remove:${kind}:${id}`);
-    this.rowsOf(kind).delete(id);
+    this.rowsOf(bookId, kind).delete(id);
   }
 
   async getWatermark(bookId: string): Promise<number | null> {
@@ -66,13 +63,13 @@ export class MemoryReplicaStore implements ReplicaStore {
   }
 
   async wipe(): Promise<void> {
-    for (const kind of KINDS) this.rows.set(kind, new Map());
+    this.rows.clear();
     this.marks.clear();
   }
 
-  async snapshot(): Promise<MirrorState> {
+  async snapshot(bookId: string): Promise<MirrorState> {
     const pick = <K extends EntityKind>(kind: K): MirrorStateOf<K>[] =>
-      [...this.rowsOf(kind).values()]
+      [...this.rowsOf(bookId, kind).values()]
         .map((row) => structuredClone(row) as MirrorStateOf<K>)
         .sort((a, b) => a.id.localeCompare(b.id));
     return {
@@ -89,19 +86,29 @@ export class MemoryReplicaStore implements ReplicaStore {
   }
 
   /** Current row count for one collection; handy in assertions. */
-  count(kind: EntityKind): number {
-    return this.rowsOf(kind).size;
+  count(bookId: string, kind: EntityKind): number {
+    return this.rowsOf(bookId, kind).size;
   }
 
-  private rowsOf(kind: EntityKind): Map<string, { id: string }> {
-    return this.rows.get(kind)!;
+  private rowsOf(bookId: string, kind: EntityKind): Map<string, Row> {
+    let byKind = this.rows.get(bookId);
+    if (!byKind) {
+      byKind = new Map(KINDS.map((k) => [k, new Map<string, Row>()] as const));
+      this.rows.set(bookId, byKind);
+    }
+    let byId = byKind.get(kind);
+    if (!byId) {
+      byId = new Map();
+      byKind.set(kind, byId);
+    }
+    return byId;
   }
 
-  private cloneRows(): Map<EntityKind, Map<string, { id: string }>> {
-    const copy = new Map<EntityKind, Map<string, { id: string }>>();
-    for (const [kind, map] of this.rows) copy.set(kind, new Map(map));
+  private cloneRows(): Map<string, Map<EntityKind, Map<string, Row>>> {
+    const copy = new Map<string, Map<EntityKind, Map<string, Row>>>();
+    for (const [bookId, byKind] of this.rows) {
+      copy.set(bookId, new Map([...byKind].map(([k, m]) => [k, new Map(m)])));
+    }
     return copy;
   }
 }
-
-export { BATCH_FIELD };

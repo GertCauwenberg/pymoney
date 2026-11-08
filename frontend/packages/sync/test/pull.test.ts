@@ -49,7 +49,7 @@ describe("pullToHead", () => {
     expect(calls).toEqual([0, 3]);
     expect(result.watermark).toBe(4);
     expect(await store.getWatermark("b1")).toBe(4);
-    const state = await store.snapshot();
+    const state = await store.snapshot("b1");
     expect(state.payees.map((p) => p.name)).toEqual(["One", "Two"]);
   });
 
@@ -87,7 +87,7 @@ describe("pullToHead", () => {
     ]);
     await expect(pullToHead({ store, fetchPage, bookId: "b1" })).rejects.toThrow("upstream down");
     expect(await store.getWatermark("b1")).toBe(1);
-    expect(store.count("PAYEE")).toBe(1);
+    expect(store.count("b1", "PAYEE")).toBe(1);
   });
 
   it("wipes and re-pulls from zero when the watermark is ahead of the server", async () => {
@@ -106,7 +106,7 @@ describe("pullToHead", () => {
     const result = await pullToHead({ store, fetchPage, bookId: "b1" });
     expect(calls).toEqual([9, 0]);
     expect(result.watermark).toBe(2);
-    const state = await store.snapshot();
+    const state = await store.snapshot("b1");
     expect(state.payees.map((p) => p.id)).toEqual(["p-new"]);
   });
 

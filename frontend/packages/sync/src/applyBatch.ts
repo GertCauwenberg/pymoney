@@ -41,21 +41,21 @@ export const DELETION_ORDER: readonly EntityKind[] = [
   "COMMODITY",
 ];
 
-export async function applyBatch(store: ReplicaStore, batch: SyncBatch): Promise<void> {
+export async function applyBatch(store: ReplicaStore, bookId: string, batch: SyncBatch): Promise<void> {
   await store.transaction(async () => {
     for (const kind of UPSERT_ORDER) {
       const entities = batch[BATCH_FIELD[kind] as keyof SyncBatch] as unknown[] | undefined;
       for (const entity of entities ?? []) {
-        await store.upsert(kind, normaliseEntity(kind, entity as never));
+        await store.upsert(bookId, kind, normaliseEntity(kind, entity as never));
       }
     }
     for (const kind of DELETION_ORDER) {
       for (const deletion of batch.deletions ?? []) {
-        if (deletion.kind === kind) await store.remove(kind, deletion.id);
+        if (deletion.kind === kind) await store.remove(bookId, kind, deletion.id);
       }
     }
     if (batch.book) {
-      await store.upsert("BOOK", normaliseEntity("BOOK", batch.book));
+      await store.upsert(bookId, "BOOK", normaliseEntity("BOOK", batch.book));
     }
   });
 }

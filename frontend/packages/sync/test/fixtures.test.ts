@@ -39,8 +39,8 @@ describe("docs/sync-fixtures/applyBatch.json", () => {
   for (const fixture of load("applyBatch.json")) {
     it(fixture.name, async () => {
       const store = new MemoryReplicaStore();
-      for (const b of fixture.batches) await applyBatch(store, b);
-      expect(await store.snapshot()).toEqual(expectedState(fixture.expected));
+      for (const b of fixture.batches) await applyBatch(store, "b1", b);
+      expect(await store.snapshot("b1")).toEqual(expectedState(fixture.expected));
     });
   }
 });

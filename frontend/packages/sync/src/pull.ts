@@ -59,7 +59,7 @@ export async function pullToHead(options: PullOptions): Promise<PullResult> {
       }
       throw error;
     }
-    for (const batch of page.batches) await applyBatch(store, batch);
+    for (const batch of page.batches) await applyBatch(store, bookId, batch);
     pages += 1;
     since = Math.max(page.to_revision, since);
     await store.setWatermark(bookId, since, now().toISOString());
