@@ -40,12 +40,12 @@ CREATE TABLE IF NOT EXISTS mirror_commodity (
   book_id TEXT NOT NULL,
   code TEXT NOT NULL,
   name TEXT NOT NULL,
-  symbol TEXT NOT NULL,
+  symbol TEXT,
   kind TEXT NOT NULL,
   display_precision INTEGER NOT NULL,
   minor_unit_factor INTEGER NOT NULL,
-  isin TEXT NOT NULL,
-  quote_source TEXT NOT NULL,
+  isin TEXT,
+  quote_source TEXT,
   revision INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS mirror_account (
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS mirror_tag (
   id TEXT PRIMARY KEY NOT NULL,
   book_id TEXT NOT NULL,
   name TEXT NOT NULL,
-  colour TEXT NOT NULL,
+  colour TEXT,
   notes TEXT NOT NULL,
   closed INTEGER NOT NULL,
   revision INTEGER NOT NULL
@@ -381,25 +381,50 @@ export async function removeEntity(
   }
 }
 
-/** Drop every mirrored row and every watermark (pin change, divergence heal). */
+/**
+ * Drop every mirrored row and every watermark (pin change, divergence heal).
+ * One transaction, `sync_state` first: a crash mid-wipe must never leave a
+ * live watermark over an emptied mirror — that would silently skip revisions
+ * on the next pull.
+ */
 export async function wipeMirror(db: SqliteDb): Promise<void> {
-  for (const table of [
-    "mirror_split_tag",
-    "mirror_split",
-    "mirror_budget_month",
-    "mirror_transaction",
-    "mirror_budget",
-    "mirror_schedule",
-    "mirror_price",
-    "mirror_tag",
-    "mirror_payee",
-    "mirror_account",
-    "mirror_commodity",
-    "mirror_book",
-    "sync_state",
-  ]) {
-    await db.runAsync(`DELETE FROM ${table}`);
-  }
+  await db.withTransactionAsync(async () => {
+    for (const table of [
+      "sync_state",
+      "mirror_split_tag",
+      "mirror_split",
+      "mirror_budget_month",
+      "mirror_transaction",
+      "mirror_budget",
+      "mirror_schedule",
+      "mirror_price",
+      "mirror_tag",
+      "mirror_payee",
+      "mirror_account",
+      "mirror_commodity",
+      "mirror_book",
+    ]) {
+      await db.runAsync(`DELETE FROM ${table}`);
+    }
+  });
+}
+
+/** The books the mirror holds state for — normally none, or just the pinned one. */
+export async function readHeldBooks(db: SqliteDb): Promise<string[]> {
+  const rows = await db.getAllAsync<{ book_id: string }>(
+    `SELECT book_id FROM sync_state
+     UNION SELECT id FROM mirror_book
+     UNION SELECT book_id FROM mirror_commodity
+     UNION SELECT book_id FROM mirror_account
+     UNION SELECT book_id FROM mirror_payee
+     UNION SELECT book_id FROM mirror_tag
+     UNION SELECT book_id FROM mirror_budget
+     UNION SELECT book_id FROM mirror_price
+     UNION SELECT book_id FROM mirror_schedule
+     UNION SELECT book_id FROM mirror_transaction
+     ORDER BY book_id`,
+  );
+  return rows.map((row) => String(row.book_id));
 }
 
 export async function readWatermark(db: SqliteDb, bookId: string): Promise<number | null> {
@@ -520,12 +545,12 @@ export async function readState(db: SqliteDb, bookId: string): Promise<MirrorSta
       id: asText(row.id),
       code: asText(row.code),
       name: asText(row.name),
-      symbol: asText(row.symbol),
+      symbol: asNullableText(row.symbol),
       kind: asText(row.kind) as never,
       display_precision: asInt(row.display_precision),
       minor_unit_factor: asInt(row.minor_unit_factor),
-      isin: asText(row.isin),
-      quote_source: asText(row.quote_source),
+      isin: asNullableText(row.isin),
+      quote_source: asNullableText(row.quote_source),
       revision: asInt(row.revision),
     })),
     accounts: accounts.map((row) => ({
@@ -557,7 +582,7 @@ export async function readState(db: SqliteDb, bookId: string): Promise<MirrorSta
     tags: tags.map((row) => ({
       id: asText(row.id),
       name: asText(row.name),
-      colour: asText(row.colour),
+      colour: asNullableText(row.colour),
       notes: asText(row.notes),
       closed: asBool(row.closed),
       revision: asInt(row.revision),

@@ -7,6 +7,7 @@
 import type { EntityKind, MirrorState, MirrorStateOf, ReplicaStore } from "@pymoney/sync";
 
 import {
+  readHeldBooks,
   readState,
   readWatermark,
   removeEntity,
@@ -47,6 +48,10 @@ export class SqliteReplicaStore implements ReplicaStore {
 
   wipe(): Promise<void> {
     return wipeMirror(this.db);
+  }
+
+  bookIds(): Promise<string[]> {
+    return readHeldBooks(this.db);
   }
 
   snapshot(bookId: string): Promise<MirrorState> {

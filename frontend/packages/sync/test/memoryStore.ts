@@ -67,11 +67,16 @@ export class MemoryReplicaStore implements ReplicaStore {
     this.marks.clear();
   }
 
+  async bookIds(): Promise<string[]> {
+    return [...new Set([...this.rows.keys(), ...this.marks.keys()])].sort();
+  }
+
   async snapshot(bookId: string): Promise<MirrorState> {
     const pick = <K extends EntityKind>(kind: K): MirrorStateOf<K>[] =>
       [...this.rowsOf(bookId, kind).values()]
         .map((row) => structuredClone(row) as MirrorStateOf<K>)
-        .sort((a, b) => a.id.localeCompare(b.id));
+        // Byte-wise, like SQLite's BINARY ORDER BY in the mobile mirror.
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     return {
       book: pick("BOOK")[0] ?? null,
       commodities: pick("COMMODITY"),

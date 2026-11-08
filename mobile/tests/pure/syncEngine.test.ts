@@ -120,4 +120,21 @@ describe("SyncEngine", () => {
     unsubscribe();
     expect(seen).toEqual(["syncing", "idle"]);
   });
+
+  it("self-heals a diverged watermark over the real mirror (wipe + re-pull)", async () => {
+    const { engine, store, pages, sinceLog } = await freshEngine();
+    pages.push(page({ batches: [batch(1, "old")], to_revision: 9 }));
+    await engine.syncPinned("b1");
+
+    // The server's head went backwards (restored backup): 422 for since=9,
+    // then a fresh history from zero.
+    pages.push(
+      Object.assign(new Error("since is ahead of head"), { status: 422 }),
+      page({ batches: [batch(1, "new")], to_revision: 1 }),
+    );
+    await engine.syncPinned("b1");
+    expect(sinceLog).toEqual([0, 9, 0]);
+    expect((await store.snapshot("b1")).tags.map((t) => t.name)).toEqual(["new"]);
+    expect(engine.getStatus().lastError).toBeNull();
+  });
 });

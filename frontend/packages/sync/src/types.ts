@@ -148,6 +148,12 @@ export interface ReplicaStore {
   setWatermark(bookId: string, revision: number, pulledAt: string): Promise<void>;
   /** Drop every mirrored row and every watermark. */
   wipe(): Promise<void>;
+  /**
+   * The books the mirror holds state for. The mirror holds at most one (the
+   * pinned one); anything else is the debris of an interrupted pin change and
+   * must trigger a wipe before the next pull.
+   */
+  bookIds(): Promise<string[]>;
   /** The canonical state of one book, for conformance fixtures and diagnostics. */
   snapshot(bookId: string): Promise<MirrorState>;
 }

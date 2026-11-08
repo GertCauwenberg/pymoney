@@ -75,8 +75,10 @@ export function SyncProvider({
 }) {
   const engineStatus = useSyncExternalStore(engine.subscribe, engine.getStatus);
   const { offlinePinBookId: pin } = useBookPrefsSnapshot();
+  // Read by the triggers; updated only by the pin-change effect below, so a
+  // trigger landing between that effect and the next render still pulls the
+  // book the mirror holds, never the new one into the old mirror.
   const pinRef = useRef(pin);
-  pinRef.current = pin;
 
   // Foreground (the mount included) pulls the pinned book; a book switch is
   // never a trigger.
@@ -107,6 +109,7 @@ export function SyncProvider({
   useEffect(() => {
     if (prevPin.current !== pin) {
       prevPin.current = pin;
+      pinRef.current = pin;
       void engine.resetForPin(pin);
     }
   }, [engine, pin]);

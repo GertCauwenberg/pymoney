@@ -5,7 +5,8 @@
  * - with nothing remembered, the book picker is where you land
  * - a user with no books is linked to onboarding on the web
  * - switching books reloads the tabs on the live API with **no** mirror
- *   re-pull (the `/changes` channel is E5.1's and must stay untouched here)
+ *   re-pull (a book switch is never a sync trigger — the pin change is, and
+ *   that is syncTriggers.test.tsx's subject)
  * - the "Keep this book offline" pin is visible and at most one book holds it
  *
  * `renderRouter` switches jest to fake timers and keeps them on: wait with

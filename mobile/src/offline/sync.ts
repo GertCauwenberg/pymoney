@@ -49,8 +49,15 @@ export class SyncEngine {
   /** The pin changed: start the mirror over, then pull the new pin (if any). */
   resetForPin(pinnedBookId: string | null): Promise<void> {
     return this.enqueue(async () => {
-      await this.deps.store.wipe();
-      this.set({ lastSyncAt: null, lastError: null });
+      try {
+        await this.deps.store.wipe();
+        this.set({ lastSyncAt: null, lastError: null });
+      } catch (error) {
+        // Never reject to a trigger: a wipe that could not run is an error
+        // state, and the next trigger retries the pin change's pull.
+        this.set({ phase: "idle", lastError: messageOf(error) });
+        return;
+      }
       if (pinnedBookId) await this.run(pinnedBookId);
     });
   }
@@ -67,7 +74,7 @@ export class SyncEngine {
         this.set({ phase: "idle", lastSyncAt: this.nowIso(), lastError: null });
       })
       .catch((error: unknown) => {
-        this.set({ phase: "idle", lastError: error instanceof Error ? error.message : String(error) });
+        this.set({ phase: "idle", lastError: messageOf(error) });
       });
   }
 
@@ -85,4 +92,8 @@ export class SyncEngine {
     this.status = { ...this.status, ...patch };
     for (const listener of this.listeners) listener();
   }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

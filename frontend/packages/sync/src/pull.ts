@@ -43,6 +43,10 @@ export function isDivergence(error: unknown): boolean {
 
 export async function pullToHead(options: PullOptions): Promise<PullResult> {
   const { store, fetchPage, bookId, now = () => new Date() } = options;
+  // The mirror holds at most one book: state for any other book is the
+  // debris of an interrupted pin change and must go before this pull.
+  const held = await store.bookIds();
+  if (held.some((id) => id !== bookId)) await store.wipe();
   let since = (await store.getWatermark(bookId)) ?? 0;
   let pages = 0;
   let wiped = false;

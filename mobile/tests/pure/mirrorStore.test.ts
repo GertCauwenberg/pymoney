@@ -155,4 +155,43 @@ describe("SqliteReplicaStore", () => {
     expect(state.transactions[0]?.entered_at).toBeNull();
     expect(state.book).toBeNull();
   });
+
+  it("keeps the wire's nullable strings null (no 'null' text corruption)", async () => {
+    const { store } = await fresh();
+    await store.upsert("b1", "COMMODITY", {
+      id: "c1",
+      code: "ACME",
+      name: "Acme",
+      symbol: null,
+      kind: "STOCK",
+      display_precision: 0,
+      minor_unit_factor: 1,
+      isin: null,
+      quote_source: null,
+      revision: 1,
+    });
+    await store.upsert("b1", "TAG", { id: "t1", name: "plain", colour: null, notes: "", closed: false, revision: 1 });
+    const state = await store.snapshot("b1");
+    expect(state.commodities[0]).toMatchObject({ symbol: null, isin: null, quote_source: null });
+    expect(state.tags[0]?.colour).toBeNull();
+  });
+
+  it("round-trips an amount at the exact integer precision limit", async () => {
+    const { store } = await fresh();
+    // 2^53-1: the largest minor unit a JSON wire can carry exactly, and the
+    // mirror stores it in an INTEGER column without touching a float.
+    const minor = Number.MAX_SAFE_INTEGER;
+    await store.upsert("b1", "TRANSACTION", tx("tx1", "2026-01-01", [split("s1", { quantity: { commodity_id: "c-eur", minor, scale: 1 }, value: { commodity_id: "c-eur", minor, scale: 1 } })]));
+    const s = (await store.snapshot("b1")).transactions[0]?.splits[0];
+    expect(s?.value.minor).toBe(minor);
+  });
+
+  it("wipes atomically: never leaves a watermark over an emptied mirror", async () => {
+    const { store } = await fresh();
+    await store.upsert("b1", "TAG", { id: "t1", name: "one", colour: null, notes: "", closed: false, revision: 1 });
+    await store.setWatermark("b1", 9, "2026-01-01T00:00:00.000Z");
+    expect(await store.bookIds()).toEqual(["b1"]);
+    await store.wipe();
+    expect(await store.bookIds()).toEqual([]);
+  });
 });

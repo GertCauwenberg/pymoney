@@ -158,4 +158,22 @@ describe("sync triggers (E5.1)", () => {
     await renderRouter("app", { initialUrl: "/" });
     expect(await screen.findByText("Online")).toBeTruthy();
   });
+
+  it("switching to a non-pinned book issues no changelog pull", async () => {
+    signIn();
+    mockKv.offlinePinBookId = book.id;
+    mockKv.lastOpenedBookId = book.id;
+    stubBoth();
+    await renderRouter("app", { initialUrl: "/" });
+    await screen.findByTestId("home-sync-chip");
+    const pullsOfPinned = changesCalls(book.id).length;
+
+    await fireEvent.press(await screen.findByText("More"));
+    await fireEvent.press(await screen.findByTestId("more-books"));
+    await fireEvent.press(await screen.findByTestId(`book-${other.id}`));
+    await screen.findByText(other.name);
+
+    expect(changesCalls(book.id).length).toBe(pullsOfPinned);
+    expect(changesCalls(other.id)).toEqual([]);
+  });
 });

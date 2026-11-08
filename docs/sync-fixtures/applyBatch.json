@@ -20,12 +20,12 @@
             "id": "c-eur",
             "code": "EUR",
             "name": "Euro",
-            "symbol": "\u20ac",
+            "symbol": null,
             "kind": "CURRENCY",
             "display_precision": 2,
             "minor_unit_factor": 100,
-            "isin": "",
-            "quote_source": "",
+            "isin": null,
+            "quote_source": null,
             "revision": 7
           }
         ],
@@ -74,7 +74,9 @@
             "address": "",
             "notes": "",
             "default_account_id": "a2",
-            "match_keys": ["market"],
+            "match_keys": [
+              "market"
+            ],
             "revision": 7
           }
         ],
@@ -82,7 +84,7 @@
           {
             "id": "t1",
             "name": "food",
-            "colour": "#0b62b8",
+            "colour": null,
             "notes": "",
             "closed": false,
             "revision": 7
@@ -95,8 +97,20 @@
             "currency": "EUR",
             "currency_id": "c-eur",
             "months": {
-              "2026-01": { "commodity": "EUR", "commodity_id": "c-eur", "minor": 4500, "scale": 100, "text": "45.00" },
-              "2026-02": { "commodity": "EUR", "commodity_id": "c-eur", "minor": 5000, "scale": 100, "text": "50.00" }
+              "2026-01": {
+                "commodity": "EUR",
+                "commodity_id": "c-eur",
+                "minor": 4500,
+                "scale": 100,
+                "text": "45.00"
+              },
+              "2026-02": {
+                "commodity": "EUR",
+                "commodity_id": "c-eur",
+                "minor": 5000,
+                "scale": 100,
+                "text": "50.00"
+              }
             },
             "revision": 7
           }
@@ -108,7 +122,11 @@
             "base_id": "c-eur",
             "quote": "USD",
             "quote_id": "c-usd",
-            "rate": { "num": 11, "den": 10, "approx": "1.1" },
+            "rate": {
+              "num": 11,
+              "den": 10,
+              "approx": "1.1"
+            },
             "as_of": "2026-01-15",
             "effective_date": "2026-01-15",
             "source": "manual",
@@ -137,7 +155,15 @@
             "template": {
               "estimate": false,
               "legs": [
-                { "account_id": "a1", "is_residual": true, "memo": "", "payee_id": null, "price": null, "quantity": null, "value": "800.00" }
+                {
+                  "account_id": "a1",
+                  "is_residual": true,
+                  "memo": "",
+                  "payee_id": null,
+                  "price": null,
+                  "quantity": null,
+                  "value": "800.00"
+                }
               ],
               "memo": "Rent",
               "number": "",
@@ -169,8 +195,20 @@
               {
                 "id": "s1",
                 "account_id": "a2",
-                "quantity": { "commodity": "EUR", "commodity_id": "c-eur", "minor": 1250, "scale": 100, "text": "12.50" },
-                "value": { "commodity": "EUR", "commodity_id": "c-eur", "minor": 1250, "scale": 100, "text": "12.50" },
+                "quantity": {
+                  "commodity": "EUR",
+                  "commodity_id": "c-eur",
+                  "minor": 1250,
+                  "scale": 100,
+                  "text": "12.50"
+                },
+                "value": {
+                  "commodity": "EUR",
+                  "commodity_id": "c-eur",
+                  "minor": 1250,
+                  "scale": 100,
+                  "text": "12.50"
+                },
                 "memo": "",
                 "number": "",
                 "payee_id": null,
@@ -179,20 +217,38 @@
                 "action": "",
                 "price": null,
                 "implied_price": null,
-                "tag_ids": ["t1"]
+                "tag_ids": [
+                  "t1"
+                ]
               },
               {
                 "id": "s2",
                 "account_id": "a1",
-                "quantity": { "commodity": "EUR", "commodity_id": "c-eur", "minor": -1250, "scale": 100, "text": "-12.50" },
-                "value": { "commodity": "EUR", "commodity_id": "c-eur", "minor": -1250, "scale": 100, "text": "-12.50" },
+                "quantity": {
+                  "commodity": "EUR",
+                  "commodity_id": "c-eur",
+                  "minor": -1250,
+                  "scale": 100,
+                  "text": "-12.50"
+                },
+                "value": {
+                  "commodity": "EUR",
+                  "commodity_id": "c-eur",
+                  "minor": -1250,
+                  "scale": 100,
+                  "text": "-12.50"
+                },
                 "memo": "",
                 "number": "",
                 "payee_id": null,
                 "reconcile_state": "CLEARED",
                 "reconcile_date": "2026-01-16",
                 "action": "",
-                "price": { "num": 2, "den": 1, "approx": "2" },
+                "price": {
+                  "num": 2,
+                  "den": 1,
+                  "approx": "2"
+                },
                 "implied_price": null
               }
             ]
@@ -201,18 +257,24 @@
       }
     ],
     "expected": {
-      "book": { "id": "b1", "name": "Personal", "role": "owner", "base_currency_id": "c-eur", "revision": 7 },
+      "book": {
+        "id": "b1",
+        "name": "Personal",
+        "role": "owner",
+        "base_currency_id": "c-eur",
+        "revision": 7
+      },
       "commodities": [
         {
           "id": "c-eur",
           "code": "EUR",
           "name": "Euro",
-          "symbol": "\u20ac",
+          "symbol": null,
           "kind": "CURRENCY",
           "display_precision": 2,
           "minor_unit_factor": 100,
-          "isin": "",
-          "quote_source": "",
+          "isin": null,
+          "quote_source": null,
           "revision": 7
         }
       ],
@@ -259,12 +321,21 @@
           "address": "",
           "notes": "",
           "default_account_id": "a2",
-          "match_keys": ["market"],
+          "match_keys": [
+            "market"
+          ],
           "revision": 7
         }
       ],
       "tags": [
-        { "id": "t1", "name": "food", "colour": "#0b62b8", "notes": "", "closed": false, "revision": 7 }
+        {
+          "id": "t1",
+          "name": "food",
+          "colour": null,
+          "notes": "",
+          "closed": false,
+          "revision": 7
+        }
       ],
       "budgets": [
         {
@@ -272,8 +343,16 @@
           "account_id": "a2",
           "currency_id": "c-eur",
           "months": {
-            "2026-01": { "commodity_id": "c-eur", "minor": 4500, "scale": 100 },
-            "2026-02": { "commodity_id": "c-eur", "minor": 5000, "scale": 100 }
+            "2026-01": {
+              "commodity_id": "c-eur",
+              "minor": 4500,
+              "scale": 100
+            },
+            "2026-02": {
+              "commodity_id": "c-eur",
+              "minor": 5000,
+              "scale": 100
+            }
           },
           "revision": 7
         }
@@ -283,7 +362,10 @@
           "id": "pr1",
           "base_id": "c-eur",
           "quote_id": "c-usd",
-          "rate": { "num": 11, "den": 10 },
+          "rate": {
+            "num": 11,
+            "den": 10
+          },
           "as_of": "2026-01-15",
           "effective_date": "2026-01-15",
           "source": "manual",
@@ -311,7 +393,15 @@
           "template": {
             "estimate": false,
             "legs": [
-              { "account_id": "a1", "is_residual": true, "memo": "", "payee_id": null, "price": null, "quantity": null, "value": "800.00" }
+              {
+                "account_id": "a1",
+                "is_residual": true,
+                "memo": "",
+                "payee_id": null,
+                "price": null,
+                "quantity": null,
+                "value": "800.00"
+              }
             ],
             "memo": "Rent",
             "number": "",
@@ -342,8 +432,16 @@
             {
               "id": "s1",
               "account_id": "a2",
-              "quantity": { "commodity_id": "c-eur", "minor": 1250, "scale": 100 },
-              "value": { "commodity_id": "c-eur", "minor": 1250, "scale": 100 },
+              "quantity": {
+                "commodity_id": "c-eur",
+                "minor": 1250,
+                "scale": 100
+              },
+              "value": {
+                "commodity_id": "c-eur",
+                "minor": 1250,
+                "scale": 100
+              },
               "memo": "",
               "number": "",
               "payee_id": null,
@@ -352,20 +450,33 @@
               "action": "",
               "price": null,
               "implied_price": null,
-              "tag_ids": ["t1"]
+              "tag_ids": [
+                "t1"
+              ]
             },
             {
               "id": "s2",
               "account_id": "a1",
-              "quantity": { "commodity_id": "c-eur", "minor": -1250, "scale": 100 },
-              "value": { "commodity_id": "c-eur", "minor": -1250, "scale": 100 },
+              "quantity": {
+                "commodity_id": "c-eur",
+                "minor": -1250,
+                "scale": 100
+              },
+              "value": {
+                "commodity_id": "c-eur",
+                "minor": -1250,
+                "scale": 100
+              },
               "memo": "",
               "number": "",
               "payee_id": null,
               "reconcile_state": "CLEARED",
               "reconcile_date": "2026-01-16",
               "action": "",
-              "price": { "num": 2, "den": 1 },
+              "price": {
+                "num": 2,
+                "den": 1
+              },
               "implied_price": null,
               "tag_ids": []
             }
@@ -390,7 +501,9 @@
             "address": "",
             "notes": "",
             "default_account_id": null,
-            "match_keys": ["market"],
+            "match_keys": [
+              "market"
+            ],
             "revision": 3
           }
         ]
@@ -408,7 +521,9 @@
             "address": "",
             "notes": "",
             "default_account_id": null,
-            "match_keys": ["market"],
+            "match_keys": [
+              "market"
+            ],
             "revision": 3
           }
         ]
@@ -422,7 +537,9 @@
           "address": "",
           "notes": "",
           "default_account_id": null,
-          "match_keys": ["market"],
+          "match_keys": [
+            "market"
+          ],
           "revision": 3
         }
       ]
@@ -475,8 +592,14 @@
         "at": "2026-01-11T09:00:00Z",
         "changes": [],
         "deletions": [
-          { "kind": "TRANSACTION", "id": "tx1" },
-          { "kind": "PAYEE", "id": "p1" }
+          {
+            "kind": "TRANSACTION",
+            "id": "tx1"
+          },
+          {
+            "kind": "PAYEE",
+            "id": "p1"
+          }
         ]
       }
     ],
@@ -492,9 +615,21 @@
         "at": "2026-01-12T09:00:00Z",
         "changes": [],
         "tags": [
-          { "id": "t1", "name": "gone", "colour": "", "notes": "", "closed": false, "revision": 5 }
+          {
+            "id": "t1",
+            "name": "gone",
+            "colour": "",
+            "notes": "",
+            "closed": false,
+            "revision": 5
+          }
         ],
-        "deletions": [{ "kind": "TAG", "id": "t1" }]
+        "deletions": [
+          {
+            "kind": "TAG",
+            "id": "t1"
+          }
+        ]
       }
     ],
     "expected": {}
@@ -515,8 +650,20 @@
             "currency": "EUR",
             "currency_id": "c-eur",
             "months": {
-              "2026-01": { "commodity": "EUR", "commodity_id": "c-eur", "minor": 100, "scale": 100, "text": "1.00" },
-              "2026-02": { "commodity": "EUR", "commodity_id": "c-eur", "minor": 200, "scale": 100, "text": "2.00" }
+              "2026-01": {
+                "commodity": "EUR",
+                "commodity_id": "c-eur",
+                "minor": 100,
+                "scale": 100,
+                "text": "1.00"
+              },
+              "2026-02": {
+                "commodity": "EUR",
+                "commodity_id": "c-eur",
+                "minor": 200,
+                "scale": 100,
+                "text": "2.00"
+              }
             },
             "revision": 1
           }
@@ -528,7 +675,9 @@
             "address": "",
             "notes": "",
             "default_account_id": null,
-            "match_keys": ["old"],
+            "match_keys": [
+              "old"
+            ],
             "revision": 1
           }
         ],
@@ -552,8 +701,20 @@
               {
                 "id": "s1",
                 "account_id": "a1",
-                "quantity": { "commodity": "EUR", "commodity_id": "c-eur", "minor": 500, "scale": 100, "text": "5.00" },
-                "value": { "commodity": "EUR", "commodity_id": "c-eur", "minor": 500, "scale": 100, "text": "5.00" },
+                "quantity": {
+                  "commodity": "EUR",
+                  "commodity_id": "c-eur",
+                  "minor": 500,
+                  "scale": 100,
+                  "text": "5.00"
+                },
+                "value": {
+                  "commodity": "EUR",
+                  "commodity_id": "c-eur",
+                  "minor": 500,
+                  "scale": 100,
+                  "text": "5.00"
+                },
                 "memo": "",
                 "number": "",
                 "payee_id": null,
@@ -566,8 +727,20 @@
               {
                 "id": "s2",
                 "account_id": "a2",
-                "quantity": { "commodity": "EUR", "commodity_id": "c-eur", "minor": -500, "scale": 100, "text": "-5.00" },
-                "value": { "commodity": "EUR", "commodity_id": "c-eur", "minor": -500, "scale": 100, "text": "-5.00" },
+                "quantity": {
+                  "commodity": "EUR",
+                  "commodity_id": "c-eur",
+                  "minor": -500,
+                  "scale": 100,
+                  "text": "-5.00"
+                },
+                "value": {
+                  "commodity": "EUR",
+                  "commodity_id": "c-eur",
+                  "minor": -500,
+                  "scale": 100,
+                  "text": "-5.00"
+                },
                 "memo": "",
                 "number": "",
                 "payee_id": null,
@@ -594,7 +767,13 @@
             "currency": "EUR",
             "currency_id": "c-eur",
             "months": {
-              "2026-02": { "commodity": "EUR", "commodity_id": "c-eur", "minor": 900, "scale": 100, "text": "9.00" }
+              "2026-02": {
+                "commodity": "EUR",
+                "commodity_id": "c-eur",
+                "minor": 900,
+                "scale": 100,
+                "text": "9.00"
+              }
             },
             "revision": 2
           }
@@ -606,7 +785,9 @@
             "address": "",
             "notes": "",
             "default_account_id": null,
-            "match_keys": ["new"],
+            "match_keys": [
+              "new"
+            ],
             "revision": 2
           }
         ],
@@ -630,8 +811,20 @@
               {
                 "id": "s9",
                 "account_id": "a1",
-                "quantity": { "commodity": "EUR", "commodity_id": "c-eur", "minor": 700, "scale": 100, "text": "7.00" },
-                "value": { "commodity": "EUR", "commodity_id": "c-eur", "minor": 700, "scale": 100, "text": "7.00" },
+                "quantity": {
+                  "commodity": "EUR",
+                  "commodity_id": "c-eur",
+                  "minor": 700,
+                  "scale": 100,
+                  "text": "7.00"
+                },
+                "value": {
+                  "commodity": "EUR",
+                  "commodity_id": "c-eur",
+                  "minor": 700,
+                  "scale": 100,
+                  "text": "7.00"
+                },
                 "memo": "",
                 "number": "",
                 "payee_id": null,
@@ -653,7 +846,11 @@
           "account_id": "a2",
           "currency_id": "c-eur",
           "months": {
-            "2026-02": { "commodity_id": "c-eur", "minor": 900, "scale": 100 }
+            "2026-02": {
+              "commodity_id": "c-eur",
+              "minor": 900,
+              "scale": 100
+            }
           },
           "revision": 2
         }
@@ -665,7 +862,9 @@
           "address": "",
           "notes": "",
           "default_account_id": null,
-          "match_keys": ["new"],
+          "match_keys": [
+            "new"
+          ],
           "revision": 2
         }
       ],
@@ -688,8 +887,16 @@
             {
               "id": "s9",
               "account_id": "a1",
-              "quantity": { "commodity_id": "c-eur", "minor": 700, "scale": 100 },
-              "value": { "commodity_id": "c-eur", "minor": 700, "scale": 100 },
+              "quantity": {
+                "commodity_id": "c-eur",
+                "minor": 700,
+                "scale": 100
+              },
+              "value": {
+                "commodity_id": "c-eur",
+                "minor": 700,
+                "scale": 100
+              },
               "memo": "",
               "number": "",
               "payee_id": null,

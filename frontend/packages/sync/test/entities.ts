@@ -53,8 +53,8 @@ export function commodity(id = "c-eur", over: Partial<Commodity> = {}): Commodit
     kind: "CURRENCY",
     display_precision: 2,
     minor_unit_factor: 100,
-    isin: "",
-    quote_source: "",
+    isin: null,
+    quote_source: null,
     revision: 1,
     ...over,
   };
@@ -99,7 +99,7 @@ export function tag(id = "t1", over: Partial<Tag> = {}): Tag {
   return {
     id,
     name: "food",
-    colour: "",
+    colour: null,
     notes: "",
     closed: false,
     revision: 1,

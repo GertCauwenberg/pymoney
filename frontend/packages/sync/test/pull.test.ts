@@ -90,6 +90,41 @@ describe("pullToHead", () => {
     expect(store.count("b1", "PAYEE")).toBe(1);
   });
 
+  it("does not advance the watermark when a batch mid-page fails", async () => {
+    class FailingStore extends MemoryReplicaStore {
+      override async upsert(bookId: string, kind: never, entity: never): Promise<void> {
+        if ((entity as { id: string }).id === "p2") throw new Error("corrupt batch");
+        return super.upsert(bookId, kind, entity);
+      }
+    }
+    const store = new FailingStore();
+    await store.setWatermark("b1", 3, "2026-01-01T00:00:00Z");
+    const { fetchPage } = script([
+      page({
+        batches: [batch(4, { payees: [payee("p1")] }), batch(5, { payees: [payee("p2")] })],
+        to_revision: 5,
+        complete: false,
+      }),
+    ]);
+    await expect(pullToHead({ store, fetchPage, bookId: "b1" })).rejects.toThrow("corrupt batch");
+    // The page did not land whole: the watermark stays put and the page
+    // replays idempotently on the next pull.
+    expect(await store.getWatermark("b1")).toBe(3);
+    expect(store.count("b1", "PAYEE")).toBe(1);
+  });
+
+  it("wipes foreign-book debris before pulling", async () => {
+    const store = new MemoryReplicaStore();
+    await store.upsert("other", "PAYEE", payee("p-old"));
+    await store.setWatermark("other", 9, "2026-01-01T00:00:00Z");
+    const { fetchPage, calls } = script([page({ batches: [batch(1, { payees: [payee("p-new")] })], to_revision: 1 })]);
+    await pullToHead({ store, fetchPage, bookId: "b1" });
+    expect(calls).toEqual([0]);
+    const state = await store.snapshot("b1");
+    expect(state.payees.map((p) => p.id)).toEqual(["p-new"]);
+    expect(await store.getWatermark("other")).toBeNull();
+  });
+
   it("wipes and re-pulls from zero when the watermark is ahead of the server", async () => {
     const store = new MemoryReplicaStore();
     await pullToHead({
