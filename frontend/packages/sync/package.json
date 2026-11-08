@@ -1,0 +1,17 @@
+{
+  "name": "@pymoney/sync",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Replica sync layer for PyMoney clients (M4): apply revision batches to a ReplicaStore, pull-to-head over the changelog. Language-neutral spec in docs/sync-protocol.md; conformance fixtures in docs/sync-fixtures/. No DOM, no RN.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pymoney/core": "*"
+  }
+}
