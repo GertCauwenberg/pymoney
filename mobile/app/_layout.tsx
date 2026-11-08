@@ -6,6 +6,11 @@
  * `(auth)/login` and re-login resumes — never a `useSegments` redirect.
  * Colours come from `@pymoney/tokens` via `src/theme`.
  */
+// Must be the first import: `@pymoney/core`'s `uuidv7` draws its random bits
+// from `crypto.getRandomValues`, a Web API Hermes does not ship. This
+// polyfills it from the platform CSPRNG (SecRandomCopyBytes / SecureRandom).
+import "react-native-get-random-values";
+
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useState } from "react";
