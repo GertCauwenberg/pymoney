@@ -1,0 +1,17 @@
+# Scenario 2: current balance on Home (E2.1).
+# Figures from e2e/seed.py: Checking = -45.50 - 60.00 - 23.75 + 2000.00 = 1870.75.
+# Runs before quick-add.yaml (which mutates balances) — see e2e/run.sh ordering.
+appId: org.pymoney.mobile
+---
+- runFlow: login.yaml
+- extendedWaitUntil:
+    visible:
+      id: "home-balances"
+    timeout: 20000
+- assertVisible:
+    id: "home-net-worth"
+- assertVisible:
+    id: "home-total-assets"
+- assertVisible: "1,870.75 EUR"
+- assertVisible: "Checking"
+- assertVisible: "Weekly groceries"

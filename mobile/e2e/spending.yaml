@@ -1,0 +1,23 @@
+# Scenario 1: spending by category + drill-down (E2.2).
+# e2e/seed.py puts Food at 69.25 (2 transactions) and Gas at 60.00 over the
+# default last-30-days window. quick-add.yaml mutates these figures — it runs
+# last, see e2e/run.sh.
+appId: org.pymoney.mobile
+---
+- runFlow: login.yaml
+- tapOn:
+    id: "tab-spending"
+- extendedWaitUntil:
+    visible:
+      id: "category-breakdown"
+    timeout: 20000
+- assertVisible: "69.25 EUR"
+- assertVisible: "60.00 EUR"
+- tapOn: "Food"
+- extendedWaitUntil:
+    visible:
+      id: "category-transactions"
+    timeout: 20000
+- assertVisible: "2 transactions match."
+- assertVisible: "Weekly groceries"
+- assertVisible: "More groceries"

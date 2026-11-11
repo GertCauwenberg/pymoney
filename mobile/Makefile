@@ -29,8 +29,8 @@ mobile-check:  ## What CI runs for mobile (typecheck + pure + component tests)
 	$(MAKE) typecheck
 	$(MAKE) test
 
-mobile-e2e:  ## Maestro e2e flows (E9.1)
-	$(NPX) maestro test e2e
+mobile-e2e:  ## Maestro e2e flows against the real API (E9.1)
+	./e2e/run.sh
 
 mobile-build:  ## Production export / EAS build entry point
 	$(NPX) expo export --platform android --output-dir dist/android

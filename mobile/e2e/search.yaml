@@ -1,0 +1,28 @@
+# Scenario 3: transaction search (E2.3).
+# q matches memo/number only — "groceries" hits both grocery memos seeded by
+# e2e/seed.py. quick-add.yaml adds an unrelated memo and runs last.
+appId: org.pymoney.mobile
+---
+- runFlow: login.yaml
+- tapOn:
+    id: "tab-search"
+- extendedWaitUntil:
+    visible:
+      id: "search-screen"
+    timeout: 20000
+- tapOn:
+    id: "search-q"
+- inputText: "groceries"
+- extendedWaitUntil:
+    visible:
+      id: "search-summary"
+    timeout: 20000
+- assertVisible: "2 transactions match."
+- tapOn: "Weekly groceries"
+- extendedWaitUntil:
+    visible:
+      id: "transaction-detail"
+    timeout: 20000
+- assertVisible:
+    id: "transaction-heading"
+- assertVisible: "Grocery Store"

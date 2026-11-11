@@ -1,0 +1,72 @@
+# Scenario 4: record a transaction (E3.1) via Home's Add transaction (the
+# quick-add entry; the Add tab itself is still a stub until E3.3).
+# Creates payee "Bakery" on the fly, books Food +12.34 with the Checking leg
+# left blank to auto-balance. This flow MUTATES the book — it must run last,
+# see e2e/run.sh.
+#
+# The picker search box is typed with a prefix of the option label ("Foo",
+# "Check") so `tapOn` on the full label cannot hit the input's own text.
+appId: org.pymoney.mobile
+---
+- runFlow: login.yaml
+- tapOn:
+    id: "home-quick-add"
+- extendedWaitUntil:
+    visible:
+      id: "transaction-entry"
+    timeout: 20000
+
+# Payee: create on the fly — no history, so no prefill interferes.
+- tapOn:
+    id: "typeahead-payee"
+- extendedWaitUntil:
+    visible:
+      id: "picker-listbox"
+    timeout: 10000
+- tapOn:
+    id: "picker-search"
+- inputText: "Bakery"
+- tapOn:
+    id: "picker-option-create"
+- extendedWaitUntil:
+    visible: "Bakery"
+    timeout: 10000
+
+- tapOn:
+    id: "entry-memo"
+- inputText: "Coffee and cake"
+- hideKeyboard
+
+# Leg 1: category Food, amount 12.34 (money into the expense account).
+- tapOn:
+    id: "typeahead-account"
+    index: 0
+- tapOn:
+    id: "picker-search"
+- inputText: "Foo"
+- tapOn: "Food"
+- tapOn:
+    id: "entry-leg-0-value"
+- inputText: "12.34"
+- hideKeyboard
+
+# Leg 2: Checking, amount left blank — it takes whatever balances.
+- tapOn:
+    id: "typeahead-account"
+    index: 1
+- tapOn:
+    id: "picker-search"
+- inputText: "Check"
+- tapOn: "Checking"
+- assertVisible:
+    id: "entry-balance"
+
+- tapOn:
+    id: "entry-submit"
+- extendedWaitUntil:
+    visible:
+      id: "transaction-detail"
+    timeout: 20000
+- assertVisible: "Bakery"
+- assertVisible: "Coffee and cake"
+- assertVisible: "Balanced"

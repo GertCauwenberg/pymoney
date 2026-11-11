@@ -23,11 +23,11 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: theme.colors.muted,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: t("Home") }} />
-      <Tabs.Screen name="search" options={{ title: t("Search") }} />
-      <Tabs.Screen name="add" options={{ title: t("Add") }} />
-      <Tabs.Screen name="spending" options={{ title: t("Spending") }} />
-      <Tabs.Screen name="more" options={{ title: t("More") }} />
+      <Tabs.Screen name="index" options={{ title: t("Home"), tabBarButtonTestID: "tab-home" }} />
+      <Tabs.Screen name="search" options={{ title: t("Search"), tabBarButtonTestID: "tab-search" }} />
+      <Tabs.Screen name="add" options={{ title: t("Add"), tabBarButtonTestID: "tab-add" }} />
+      <Tabs.Screen name="spending" options={{ title: t("Spending"), tabBarButtonTestID: "tab-spending" }} />
+      <Tabs.Screen name="more" options={{ title: t("More"), tabBarButtonTestID: "tab-more" }} />
     </Tabs>
   );
 }

@@ -1,0 +1,25 @@
+# Scenario: sign in (E1.1) — also the shared preamble every other flow runs.
+# Credentials must match e2e/seed.py.
+appId: org.pymoney.mobile
+---
+# clearKeychain too: on iOS the secure-store token survives clearState.
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible:
+      id: "login-email"
+    timeout: 20000
+- tapOn:
+    id: "login-email"
+- inputText: "e2e@example.com"
+- tapOn:
+    id: "login-password"
+- inputText: "correct horse battery staple"
+- tapOn:
+    id: "login-submit"
+- extendedWaitUntil:
+    visible:
+      id: "home-book-name"
+    timeout: 20000
+- assertVisible: "E2E Book"

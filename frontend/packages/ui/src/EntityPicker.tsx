@@ -180,6 +180,7 @@ export function EntityPicker<T extends { id: string }>({
             accessibilityRole="combobox"
             accessibilityLabel={t("Search")}
             accessibilityState={{ expanded: true, disabled: busy }}
+            testID="picker-search"
           />
 
           {error !== null && error !== "" ? (
