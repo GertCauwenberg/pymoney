@@ -1,6 +1,6 @@
 import { useT } from "@pymoney/core/hooks";
-import { csvCell, formatAmount, naturalSign, parseDecimal } from "@pymoney/core";
-import type { Account, Amount, ReconcileState, RegisterRow } from "@pymoney/core";
+import { csvCell, formatAmount, naturalSign, parseDecimal, PERIOD_PRESETS, periodFor, presetOf } from "@pymoney/core";
+import type { Account, Amount, ReconcileState, RegisterRow, Period } from "@pymoney/core";
 import {
   useAccount,
   useAccounts,
@@ -69,6 +69,8 @@ export function AccountRegisterPage() {
     [params.start, params.end, params.children],
   );
   const validWindow = !params.start || !params.end || params.start <= params.end;
+  const period = { start: params.start, end: params.end };
+  const activePreset = presetOf(period);
   const ledger = useLedger(bookId, accountId, query, validWindow);
   const reconcile = useReconcileAccount(bookId, accountId);
 
@@ -219,6 +221,19 @@ export function AccountRegisterPage() {
       )}
 
       <form className="toolbar" onSubmit={(e) => e.preventDefault()}>
+        <div className="presets" role="group" aria-label={t("Period")}>
+          {PERIOD_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className={`chip${activePreset === p.id ? " chip--active" : ""}`}
+              aria-pressed={activePreset === p.id}
+              onClick={() => update(periodFor(p.id))}
+            >
+              {t(p.label)}
+            </button>
+          ))}
+        </div>
         <DateField label={t("From")} value={params.start} max={params.end || undefined} onChange={(start) => update({ start })} allowEmpty />
         <DateField label={t("To")} value={params.end} min={params.start || undefined} onChange={(end) => update({ end })} allowEmpty />
         <div className="toolbar__toggles">

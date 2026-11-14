@@ -1,6 +1,6 @@
 import { useT } from "@pymoney/core/hooks";
-import { rowsToCsv, sectionRows, today } from "@pymoney/core";
-import type { BalanceSheetQuery } from "@pymoney/core";
+import { rowsToCsv, sectionRows, today, periodFor } from "@pymoney/core";
+import type { BalanceSheetQuery, Period} from "@pymoney/core";
 import { useAccounts, useBalanceSheet, useCommodities } from "@pymoney/core/hooks";
 import { useMemo } from "react";
 
@@ -24,6 +24,7 @@ export function BalanceSheetReport() {
   const { bookId, baseCurrencyId } = useBookContext();
   const [params, update] = useReportParams(DEFAULTS);
   const asOf = params.as_of || today();
+  const period = periodFor("this-month", new Date(asOf));
 
   const query = useMemo<BalanceSheetQuery>(
     () => ({
@@ -93,7 +94,7 @@ export function BalanceSheetReport() {
                 ? t("This book has no accounts yet. An owner creates them under Accounts and posts from an account's register -- or, coming from KMyMoney, imports the .kmy file from the books page, which makes a new book with everything in it.")
                 : undefined
             }
-            linkFor={(row) => `../accounts/${row.account_id}?end=${asOf}`}
+            linkFor={(row) => `../accounts/${row.account_id}?start=${period.start}&end=${asOf}`}
             totals={[
               { label: t("Total assets"), amount: report.data.assets },
               { label: t("Total liabilities"), amount: report.data.liabilities_owed },
