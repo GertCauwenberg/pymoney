@@ -3,21 +3,34 @@
  * number, memo, payee), every split leg with its value as stored — debits
  * positive, credits negative, the one place web does not hide the signs
  * behind natural signs — and web's leg sum ("Balanced" / "Out of balance
- * by"). Attachments are listed read-only until E4 lets them be added; Edit
- * and Delete stay disabled until E3.2 enables them. Reachable by deep link
- * at `/{bookId}/transactions/{id}`, which is where every transaction row in
- * the app points.
+ * by"). Attachments are listed read-only until E4 lets them be added. Edit
+ * and Delete (E3.2) are web's actions on a phone: a writer may edit or
+ * delete unless a split is reconciled — then both stay disabled and say why
+ * — and a stock split is recorded, not edited, but can still be deleted.
+ * Delete asks first. Reachable by deep link at `/{bookId}/transactions/{id}`,
+ * which is where every transaction row in the app points.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Stack } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 
+import { uuidv7 } from "@pymoney/core";
 import type { Amount, Split } from "@pymoney/core";
-import { useAccounts, useAttachments, usePayees, useT, useTransaction } from "@pymoney/core/hooks";
+import {
+  useAccounts,
+  useAttachments,
+  useBook,
+  useDeleteTransaction,
+  usePayees,
+  useT,
+  useTransaction,
+} from "@pymoney/core/hooks";
 
 import { useBookId } from "../book/BookScope";
 import { AmountText } from "../reports/AmountText";
 import { useThemedStyles, type Theme } from "../theme";
+
+const CAN_WRITE = new Set(["editor", "owner"]);
 
 function createStyles(theme: Theme) {
   return StyleSheet.create({
@@ -116,6 +129,23 @@ function createStyles(theme: Theme) {
     actionTextDisabled: {
       color: theme.colors.muted,
     },
+    confirm: {
+      flexGrow: 1,
+      gap: theme.spacing.sm,
+    },
+    confirmText: {
+      fontSize: 13,
+      color: theme.colors.text,
+    },
+    confirmActions: {
+      flexDirection: "row",
+      gap: theme.spacing.lg,
+    },
+    dangerText: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: theme.colors.negative,
+    },
   });
 }
 
@@ -158,11 +188,17 @@ function LegRow({ split, accountPath }: { split: Split; accountPath: string }) {
 export function TransactionScreen({ transactionId }: { transactionId: string }) {
   const t = useT();
   const styles = useThemedStyles(createStyles);
+  const router = useRouter();
   const bookId = useBookId();
   const tx = useTransaction(bookId, transactionId);
+  const book = useBook(bookId);
+  const remove = useDeleteTransaction(bookId);
   const accounts = useAccounts(bookId, { include_closed: true });
   const payees = usePayees(bookId);
   const attachments = useAttachments(bookId, transactionId);
+  const [confirming, setConfirming] = useState(false);
+  // One key per detail instance: a retry after a dropped connection deletes once.
+  const [idempotencyKey] = useState(() => `mobile-${uuidv7()}`);
 
   const accountsById = useMemo(() => new Map((accounts.data ?? []).map((a) => [a.id, a])), [accounts.data]);
   const payeeById = useMemo(() => new Map((payees.data ?? []).map((p) => [p.id, p.name])), [payees.data]);
@@ -171,6 +207,34 @@ export function TransactionScreen({ transactionId }: { transactionId: string }) 
   const payee = stored && stored.payee_id ? payeeById.get(stored.payee_id) : undefined;
   const sum = stored ? stored.splits.reduce((acc, s) => acc + s.value.minor, 0) : 0;
   const sumBase: Amount | undefined = stored?.splits[0]?.value;
+
+  // Web's action guards: a writer edits or deletes unless a split is
+  // reconciled — then the actions say why — and a stock split is recorded,
+  // not edited, but deleting one is how you undo it.
+  const role = book.data?.role ?? null;
+  const canWrite = role !== null && CAN_WRITE.has(role);
+  const lockedHint = stored?.locked
+    ? t("A reconciled transaction cannot be changed; unreconcile its splits first.")
+    : null;
+  const noEdit = (stored?.locked ?? false) || (stored?.is_stock_split ?? false);
+  const noEditHint =
+    lockedHint ??
+    (stored?.is_stock_split
+      ? t("A stock split is recorded, not edited. Delete it and record it again if the ratio was wrong.")
+      : null);
+
+  const onDelete = () =>
+    remove.mutate(
+      { transactionId, idempotencyKey },
+      {
+        onSuccess: () => {
+          // Back to the list the transaction came from; a deep link straight
+          // to the detail has nothing to go back to — the book's Home.
+          if (router.canGoBack()) router.back();
+          else router.replace({ pathname: "/(book)/[bookId]", params: { bookId } });
+        },
+      },
+    );
 
   return (
     <ScrollView contentContainerStyle={styles.container} testID="transaction-detail">
@@ -211,27 +275,74 @@ export function TransactionScreen({ transactionId }: { transactionId: string }) 
             )}
           </View>
 
-          {/* Enabled by E3.2 (edit + delete transaction). */}
-          <View style={styles.actions}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: true }}
-              disabled
-              style={[styles.action, styles.actionDisabled]}
-              testID="transaction-edit"
-            >
-              <Text style={[styles.actionText, styles.actionTextDisabled]}>{t("Edit")}</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: true }}
-              disabled
-              style={[styles.action, styles.actionDisabled]}
-              testID="transaction-delete"
-            >
-              <Text style={[styles.actionText, styles.actionTextDisabled]}>{t("Delete")}</Text>
-            </Pressable>
-          </View>
+          {canWrite && (
+            <>
+              <View style={styles.actions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: noEdit }}
+                  accessibilityHint={noEditHint ?? undefined}
+                  disabled={noEdit}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/(book)/[bookId]/transactions/[transactionId]/edit",
+                      params: { bookId, transactionId },
+                    })
+                  }
+                  style={[styles.action, noEdit && styles.actionDisabled]}
+                  testID="transaction-edit"
+                >
+                  <Text style={[styles.actionText, noEdit && styles.actionTextDisabled]}>{t("Edit")}</Text>
+                </Pressable>
+                {confirming ? null : (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: lockedHint !== null }}
+                    accessibilityHint={lockedHint ?? undefined}
+                    disabled={lockedHint !== null}
+                    onPress={() => setConfirming(true)}
+                    style={[styles.action, lockedHint !== null && styles.actionDisabled]}
+                    testID="transaction-delete"
+                  >
+                    <Text style={[styles.actionText, lockedHint !== null && styles.actionTextDisabled]}>
+                      {t("Delete")}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+              {noEditHint ? (
+                <Text style={styles.empty} testID="transaction-action-hint">
+                  {noEditHint}
+                </Text>
+              ) : null}
+              {confirming ? (
+                <View style={styles.confirm} testID="transaction-delete-confirm">
+                  <Text style={styles.confirmText}>{t("Delete this transaction?")}</Text>
+                  <View style={styles.confirmActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: remove.isPending }}
+                      disabled={remove.isPending}
+                      onPress={onDelete}
+                      hitSlop={8}
+                      testID="transaction-delete-yes"
+                    >
+                      <Text style={styles.dangerText}>{t("Yes, delete")}</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setConfirming(false)}
+                      hitSlop={8}
+                      testID="transaction-delete-no"
+                    >
+                      <Text style={styles.actionText}>{t("No")}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : null}
+              {remove.error ? <Text style={styles.error}>{remove.error.message}</Text> : null}
+            </>
+          )}
         </>
       )}
     </ScrollView>

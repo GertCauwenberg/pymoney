@@ -596,8 +596,15 @@ export function useUpdateTransaction(bookId: string) {
   const api = useApi();
   const invalidate = useInvalidateBook(bookId);
   return useMutation({
-    mutationFn: ({ transactionId, body }: { transactionId: string; body: TransactionUpdateIn }) =>
-      api.updateTransaction(bookId, transactionId, body),
+    mutationFn: ({
+      transactionId,
+      body,
+      idempotencyKey,
+    }: {
+      transactionId: string;
+      body: TransactionUpdateIn;
+      idempotencyKey?: string;
+    }) => api.updateTransaction(bookId, transactionId, body, idempotencyKey),
     onSuccess: invalidate,
   });
 }
@@ -606,7 +613,8 @@ export function useDeleteTransaction(bookId: string) {
   const api = useApi();
   const invalidate = useInvalidateBook(bookId);
   return useMutation({
-    mutationFn: (transactionId: string) => api.deleteTransaction(bookId, transactionId),
+    mutationFn: ({ transactionId, idempotencyKey }: { transactionId: string; idempotencyKey?: string }) =>
+      api.deleteTransaction(bookId, transactionId, idempotencyKey),
     onSuccess: invalidate,
   });
 }

@@ -13,7 +13,7 @@
  * entry balances, and how to turn a stored transaction back into a draft.
  */
 import { decimalsOf, formatMinor } from "./money";
-import type { Account, Amount, Commodity, LegIn, Split, Transaction, TransactionIn } from "./types";
+import type { Account, Amount, Commodity, LegIn, Split, Transaction, TransactionIn, TransactionUpdateIn } from "./types";
 
 /** One leg as the user is editing it. Amounts are the typed text. */
 export interface LegDraft {
@@ -215,6 +215,26 @@ export function draftToTransactionIn(
     payee_id: draft.payee_id,
     number: draft.number.trim(),
     rounding: "HALF_EVEN",
+  };
+}
+
+/**
+ * The body for `PATCH /transactions/{id}`: the facts the form edits and
+ * nothing else, as on web — a transaction's currency is fixed once posted.
+ * Call `validateDraft` first.
+ */
+export function draftToUpdateIn(
+  draft: TransactionDraft,
+  accounts: ReadonlyMap<string, Account>,
+  currency: Commodity,
+): TransactionUpdateIn {
+  const body = draftToTransactionIn(draft, accounts, currency);
+  return {
+    date: body.date,
+    legs: body.legs,
+    memo: body.memo,
+    payee_id: body.payee_id ?? null,
+    number: body.number,
   };
 }
 

@@ -736,13 +736,18 @@ export class ApiClient {
     return this.request<Transaction>("POST", `/books/${bookId}/transactions`, body, idempotencyKey);
   }
 
-  /** Legs, when given, replace the whole set: a transaction is never patched half. */
-  updateTransaction(bookId: string, transactionId: string, body: TransactionUpdateIn): Promise<Transaction> {
-    return this.patch<Transaction>(`/books/${bookId}/transactions/${transactionId}`, body);
+  /**
+   * Legs, when given, replace the whole set: a transaction is never patched
+   * half. Pass an `idempotencyKey` when retrying is possible (a flaky
+   * connection), as for posting: the same key never patches twice.
+   */
+  updateTransaction(bookId: string, transactionId: string, body: TransactionUpdateIn, idempotencyKey?: string): Promise<Transaction> {
+    return this.request<Transaction>("PATCH", `/books/${bookId}/transactions/${transactionId}`, body, idempotencyKey);
   }
 
-  deleteTransaction(bookId: string, transactionId: string): Promise<void> {
-    return this.delete(`/books/${bookId}/transactions/${transactionId}`);
+  /** Pass an `idempotencyKey` when retrying is possible, as for posting. */
+  deleteTransaction(bookId: string, transactionId: string, idempotencyKey?: string): Promise<void> {
+    return this.request<void>("DELETE", `/books/${bookId}/transactions/${transactionId}`, undefined, idempotencyKey);
   }
 
   /**

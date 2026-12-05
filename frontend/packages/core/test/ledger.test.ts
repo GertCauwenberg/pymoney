@@ -2,6 +2,7 @@ import {
   draftBalance,
   draftFromTransaction,
   draftToTransactionIn,
+  draftToUpdateIn,
   emptyLeg,
   minorToDecimal,
   newDraft,
@@ -270,6 +271,31 @@ describe("draftFromTransaction", () => {
     expect(body.legs[1]!.tag_ids).toEqual(["g-holiday", "g-spain"]);
     expect(body.legs[1]!.quantity).toBe("108.50");
     expect(body.legs[1]).not.toHaveProperty("price");
+  });
+
+  it("round-trips into web's edit body: the form's facts and nothing else", () => {
+    const draft = draftFromTransaction(tx, "eur");
+    const body = draftToUpdateIn(draft, accounts, eur);
+    // Web's `PATCH /transactions/{id}` body, byte-shape: the currency is
+    // fixed once the transaction is posted, so it does not travel.
+    expect(Object.keys(body).sort()).toEqual(["date", "legs", "memo", "number", "payee_id"]);
+    expect(body.date).toBe("2026-02-01");
+    expect(body.memo).toBe("Cash for the trip");
+    expect(body.number).toBe("42");
+    expect(body.payee_id).toBeNull();
+    // A save without edits re-sends the exact decimals of the stored minor
+    // units, so the server books the very same figures.
+    const legs = body.legs!;
+    expect(legs.map((l) => ({ account_id: l.account_id, value: l.value, quantity: l.quantity }))).toEqual([
+      { account_id: "chk", value: "-100.00", quantity: null },
+      { account_id: "wallet", value: "100.00", quantity: "108.50" },
+    ]);
+    // And the marks the form does not edit survive the round trip.
+    expect(legs[0]!.reconcile_state).toBe("CLEARED");
+    expect(legs[0]!.reconcile_date).toBe("2026-02-03");
+    expect(legs[1]!.payee_id).toBe("p9");
+    expect(legs[1]!.action).toBe("BUY");
+    expect(legs[1]!.tag_ids).toEqual(["g-holiday", "g-spain"]);
   });
 });
 

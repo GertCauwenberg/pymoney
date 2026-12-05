@@ -84,7 +84,7 @@ export function TransactionPage() {
   const firstAccount = t.splits[0]?.account_id;
 
   const onDelete = () =>
-    remove.mutate(t.id, {
+    remove.mutate({ transactionId: t.id }, {
       onSuccess: () => void navigate(firstAccount ? `../accounts/${firstAccount}` : "../reports/balance-sheet"),
     });
 

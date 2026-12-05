@@ -157,6 +157,7 @@ export function DraftForm({
   commodities,
   submitting,
   error,
+  submitLabel,
   onSubmit,
 }: {
   bookId: string;
@@ -165,11 +166,13 @@ export function DraftForm({
   accounts: readonly Account[];
   payees: readonly Payee[];
   tags: readonly Tag[];
-  /** The transaction currency: the book's base currency (E3.1 has no picker). */
+  /** The transaction currency: the book's base when new (E3.1 has no picker), the transaction's own when editing. */
   currency: Commodity;
   commodities: ReadonlyMap<string, Commodity>;
   submitting: boolean;
   error: string | null;
+  /** "Post" for a new transaction, "Save" when editing (E3.2). */
+  submitLabel?: string;
   onSubmit: () => void;
 }) {
   const t = useT();
@@ -356,7 +359,7 @@ export function DraftForm({
         style={({ pressed }) => [styles.submit, pressed && styles.submitPressed, submitting && styles.submitDisabled]}
         testID="entry-submit"
       >
-        <Text style={styles.submitText}>{t("Post")}</Text>
+        <Text style={styles.submitText}>{submitLabel ?? t("Post")}</Text>
       </Pressable>
     </View>
   );

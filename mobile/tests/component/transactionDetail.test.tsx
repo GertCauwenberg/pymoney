@@ -10,7 +10,9 @@
  *   shown with the commodity, computed with the very same core calls web uses
  * - a foreign leg also shows its stored quantity, in its own commodity
  * - attachments are listed read-only until E4 (no add/remove offered)
- * - Edit and Delete are on screen but disabled until E3.2
+ * - Edit and Delete (E3.2) are on screen for a writer: Edit opens the edit
+ *   form, Delete asks first; a locked transaction keeps both disabled and
+ *   says why, a stock split is only deleted, and a viewer sees neither
  * - every figure goes through `formatAmount` — fixture `Amount.text` is
  *   deliberately bogus and must never reach the screen
  *
@@ -26,7 +28,7 @@ import { renderRouter } from "expo-router/testing-library";
 import { formatAmount } from "@pymoney/core";
 import type { Account, AccountClass, AccountType, Amount, Attachment, Payee, Split, Transaction } from "@pymoney/core";
 
-import { actor, book, handlers, json, resetHarness, setHandlers, signIn, stubBooks, user } from "./harness";
+import { actor, book, handlers, json, mockFetch, resetHarness, signIn, stubBooks } from "./harness";
 
 /** Amounts carry a bogus `text`: if it ever reaches the screen, the byte-match fails. */
 function amt(minor: number): Amount {
@@ -138,14 +140,15 @@ const txForeign = tx([split("sp-1", "chk", -10_000), split("sp-2", "wallet", 10_
 const txSkewed = tx([split("sp-1", "chk", -8_420), split("sp-2", "food", 8_000)]);
 
 function stubDetail(): void {
-  setHandlers({
-    "GET /auth/me": () => json(200, user),
-    "GET /books": () => json(200, [book]),
-    [`GET /books/${book.id}`]: () => json(200, book),
+  // The base is `stubBooks`, so the Home dashboard's reads also answer: a
+  // confirmed delete (E3.2) leaves the detail for the book's Home.
+  stubBooks([book]);
+  Object.assign(handlers, {
     [`GET /books/${book.id}/accounts`]: () => json(200, accounts),
     [`GET /books/${book.id}/payees`]: () => json(200, payees),
     [`GET /books/${book.id}/transactions/tx-1`]: () => json(200, txTwoLegs),
     [`GET /books/${book.id}/transactions/tx-1/attachments`]: () => json(200, []),
+    [`DELETE /books/${book.id}/transactions/tx-1`]: () => json(204, null),
   });
 }
 
@@ -256,12 +259,12 @@ describe("transaction detail (E2.4)", () => {
     expect(section.getByText("No receipts or invoices attached yet.")).toBeTruthy();
   });
 
-  it("offers Edit and Delete but keeps them disabled until E3.2", async () => {
+  it("offers Edit and Delete, enabled for a writer", async () => {
     stubDetail();
     await renderRouter("app", { initialUrl: `/${book.id}/transactions/tx-1` });
 
-    expect((await screen.findByTestId("transaction-edit")).props.accessibilityState).toEqual({ disabled: true });
-    expect(screen.getByTestId("transaction-delete").props.accessibilityState).toEqual({ disabled: true });
+    expect((await screen.findByTestId("transaction-edit")).props.accessibilityState).toEqual({ disabled: false });
+    expect(screen.getByTestId("transaction-delete").props.accessibilityState).toEqual({ disabled: false });
   });
 
   it("a transaction in flight shows the loading state", async () => {
@@ -279,6 +282,130 @@ describe("transaction detail (E2.4)", () => {
     await renderRouter("app", { initialUrl: `/${book.id}/transactions/tx-1` });
 
     expect(await screen.findByText("The transaction is locked.")).toBeTruthy();
+  });
+});
+
+/** Every `DELETE /transactions/tx-1`, in call order. */
+function deleteCalls(): { key: string | undefined }[] {
+  return mockFetch.mock.calls
+    .filter(([input, init]) => (init?.method ?? "GET") === "DELETE" && String(input).endsWith("/transactions/tx-1"))
+    .map(([, init]) => ({
+      key: (init as RequestInit).headers
+        ? ((init as RequestInit).headers as Record<string, string>)["Idempotency-Key"]
+        : undefined,
+    }));
+}
+
+describe("transaction actions (E3.2)", () => {
+  it("Edit opens the edit form on the transaction", async () => {
+    stubDetail();
+    handlers[`GET /books/${book.id}/commodities`] = () =>
+      json(200, [
+        {
+          id: "eur",
+          code: "EUR",
+          name: "Euro",
+          kind: "CURRENCY",
+          symbol: "€",
+          minor_unit_factor: 100,
+          display_precision: 2,
+          isin: null,
+          quote_source: null,
+          revision: 1,
+        },
+      ]);
+    await renderRouter("app", { initialUrl: `/${book.id}/transactions/tx-1` });
+
+    await actor().press(await screen.findByTestId("transaction-edit"));
+    expect(await screen.findByTestId("transaction-entry")).toBeTruthy();
+  });
+
+  it("Delete asks first: the confirm is explicit and No cancels", async () => {
+    stubDetail();
+    await renderRouter("app", { initialUrl: `/${book.id}/transactions/tx-1` });
+
+    const a = actor();
+    await a.press(await screen.findByTestId("transaction-delete"));
+    expect(await screen.findByTestId("transaction-delete-confirm")).toBeTruthy();
+    expect(screen.getByText("Delete this transaction?")).toBeTruthy();
+
+    await a.press(screen.getByTestId("transaction-delete-no"));
+    expect(screen.queryByTestId("transaction-delete-confirm")).toBeNull();
+    // Cancelling deletes nothing.
+    expect(deleteCalls()).toHaveLength(0);
+  });
+
+  it("confirming deletes the transaction and leaves the detail", async () => {
+    stubDetail();
+    await renderRouter("app", { initialUrl: `/${book.id}/transactions/tx-1` });
+
+    const a = actor();
+    await a.press(await screen.findByTestId("transaction-delete"));
+    await a.press(await screen.findByTestId("transaction-delete-yes"));
+
+    // Off the detail and on the book's Home — its reads are stubbed.
+    expect(await screen.findByTestId("home-scroll")).toBeTruthy();
+    const calls = deleteCalls();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.key).toMatch(/^mobile-[0-9a-f]{8}-/);
+  });
+
+  it("a retried delete reuses the same Idempotency-Key", async () => {
+    stubDetail();
+    let attempt = 0;
+    handlers[`DELETE /books/${book.id}/transactions/tx-1`] = () => {
+      attempt += 1;
+      return attempt === 1 ? json(500, { detail: "Connection lost." }) : json(204, null);
+    };
+    await renderRouter("app", { initialUrl: `/${book.id}/transactions/tx-1` });
+
+    const a = actor();
+    await a.press(await screen.findByTestId("transaction-delete"));
+    await a.press(await screen.findByTestId("transaction-delete-yes"));
+    // The server's message, verbatim; the confirm stays open for the retry.
+    expect(await screen.findByText("Connection lost.")).toBeTruthy();
+    expect(screen.getByTestId("transaction-delete-confirm")).toBeTruthy();
+
+    await a.press(screen.getByTestId("transaction-delete-yes"));
+    expect(await screen.findByTestId("home-scroll")).toBeTruthy();
+
+    const calls = deleteCalls();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.key).toBe(calls[0]!.key);
+  });
+
+  it("a locked transaction keeps both actions disabled and says why", async () => {
+    stubDetail();
+    handlers[`GET /books/${book.id}/transactions/tx-1`] = () =>
+      json(200, tx([split("sp-1", "chk", -8_420), split("sp-2", "food", 8_420)], { locked: true }));
+    await renderRouter("app", { initialUrl: `/${book.id}/transactions/tx-1` });
+
+    expect((await screen.findByTestId("transaction-edit")).props.accessibilityState).toEqual({ disabled: true });
+    expect(screen.getByTestId("transaction-delete").props.accessibilityState).toEqual({ disabled: true });
+    expect(screen.getByText("A reconciled transaction cannot be changed; unreconcile its splits first.")).toBeTruthy();
+  });
+
+  it("a stock split is not edited, but can still be deleted", async () => {
+    stubDetail();
+    handlers[`GET /books/${book.id}/transactions/tx-1`] = () =>
+      json(200, tx([split("sp-1", "chk", -8_420), split("sp-2", "food", 8_420)], { is_stock_split: true }));
+    await renderRouter("app", { initialUrl: `/${book.id}/transactions/tx-1` });
+
+    expect((await screen.findByTestId("transaction-edit")).props.accessibilityState).toEqual({ disabled: true });
+    expect(screen.getByTestId("transaction-delete").props.accessibilityState).toEqual({ disabled: false });
+    expect(
+      screen.getByText("A stock split is recorded, not edited. Delete it and record it again if the ratio was wrong."),
+    ).toBeTruthy();
+  });
+
+  it("a viewer sees no Edit or Delete", async () => {
+    stubDetail();
+    handlers[`GET /books/${book.id}`] = () => json(200, { ...book, role: "viewer" });
+    await renderRouter("app", { initialUrl: `/${book.id}/transactions/tx-1` });
+
+    expect(await screen.findByTestId("transaction-detail")).toBeTruthy();
+    expect(screen.queryByTestId("transaction-edit")).toBeNull();
+    expect(screen.queryByTestId("transaction-delete")).toBeNull();
   });
 });
 
