@@ -1,0 +1,22 @@
+E2.3 Transaction search — done
+5 commits, TDD throughout (tests red first, then implementation):
+Commit	Content
+Search criteria model	mobile/src/search/criteria.ts — form state, validation, wire query, URL encoding; 20 pure tests
+URL params as a setParams patch	defaults emit undefined so expo-router's merge semantics clear them from the URL
+Clearable typeahead for filters	TypeaheadField gets clearable + a controlled-selection fix (mount no longer echoes onChange, clears don't loop) — required for filter use
+Transaction search screen	src/screens/SearchScreen.tsx + search.tsx route + 15 acceptance tests + i18n key ("Memo or number" → "Memo of nummer")
+No entity creation from the search filters	review fix: creatable={false} — E2 is read-only, the picker's create-on-the-fly would have POSTed from it
+What was built
+- Every criterion of GET /transactions/search: q (labelled honestly "Memo or number", hint "A word from the memo, or a cheque number"), exact amount + min/max range, From/To dates, account via typeahead with "Include sub-accounts", payee and tag via typeahead — all pickers are the E3.0 pattern with per-field clear.
+- Web parity by construction: criteria.ts copies SearchPage's cleaning (decimal comma → point), problem checks, query shape (limit: 200), and URL parameter names — the "every criterion" test asserts the request is byte-identical to what web sends.
+- Shareable filter state: criteria live in the route params (web's rule); deep link /​{bookId}/search?q=…&account=…&children=1 runs the search untouched.
+- Empty / loading / error states, web's verbatim summary lines (incl. has_more truncation), validation messages never sent to the server, Clear resets through the URL.
+Test coverage (all gates green: make -C mobile mobile-check, i18n-check; 42 pure + 72 component tests)
+- criteria.ts — 100% lines · SearchScreen.tsx — 100% lines / 94% branch · touched surfaces overall 95.9% (above the 85% app/ui floor from E9.2).
+- Known noise: 3 act(...) console.errors in the picker test — an expo-router routing-queue / RNTL v14 interaction, documented in the test header; tests are deterministic.
+Follow-ups
+1. E2.4 Transaction detail is the declared next step — search rows are display-only until it lands (same as E2.2's drill-down).
+2. Web shows an "· updating…" suffix on placeholder results while refetching; the mobile screen doesn't — small parity gap for the E8.3 state polish.
+3. Results re-fetch per keystroke (web behaves the same); a debounce would be nice polish, not required.
+4. Offline search (E5.2's local mirror query) will replace the live useTransactionSearch read for the pinned book — same criteria module should drive it.
+5. The plan docs (MOBILE_PLAN.md status header) still say "nothing implemented" — pre-existing staleness, worth a docs pass.

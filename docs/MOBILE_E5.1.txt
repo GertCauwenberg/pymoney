@@ -1,0 +1,20 @@
+E5.1 is complete. Summary:
+What was built
+@pymoney/sync (new workspace package, M4) — the replica sync layer:
+- applyBatch.ts — one SyncBatchOut applied atomically in desktop's exact order (upserts COMMODITY→…→TRANSACTION, deletions reverse, book settings last; deletion wins; idempotent replay)
+- pull.ts — the changelog pull loop (GET /books/{id}/changes), per-page watermark, 422 divergence → wipe + one re-pull from 0, foreign-book debris wiped before any pull
+- normalise.ts + types.ts — the canonical mirror state (wire minus derived display fields), the cross-implementation contract
+- 34 tests + docs/sync-protocol.md and docs/sync-fixtures/applyBatch.json (conformance fixtures, run by the TS suite and mobile against real SQL)
+Mobile (E5.1 scope per your answers) — mobile/src/offline/: read-optimised SQLite mirror (mirror_* tables, integer money columns, post_date denormalised onto splits, budget months as rows; outbox/report_cache DDL deferred to E5.2/E5.3), SqliteReplicaStore, SyncEngine (serialised queue, never throws to triggers). mobile/src/sync/SyncProvider.tsx: triggers = foreground + netinfo reconnect + pin change (wipe + fresh pull) + Home pull-to-refresh; useSyncStatus is real state now (the E2.1 seam). Tests run the mirror's real SQL via node:sqlite — no native module needed.
+Verified (all green): make -C frontend check (298 tests + build), make -C mobile mobile-check (76 pure + 114 component), make i18n-check (724/724). Acceptance holds: mirror converges (fixture-proven), money never through floats (MAX_SAFE_INTEGER boundary pinned), watermark survives restart, switching to a non-pinned book issues no pull (explicit test).
+An independent review caught two real bugs I then fixed: nullable wire fields (symbol/isin/quote_source/colour) were NOT NULL and would have aborted every real pull — the fixtures' "" placeholders had masked it; and the multi-table wipe wasn't atomic. Both fixed with regression tests; 7 focused commits on mobile (6c7d0c3..f0c02b3).
+Follow-ups / limitations
+- Real-API convergence test deferred by your choice — fixture-based only; the "tested against the real API with seeded changes" acceptance lands with Maestro e2e (E9.1).
+- Outbox/replay (E5.3) and offline reads/report cache (E5.2) are next; docs/sync-protocol.md §6 already specifies the replay policy so E5.3 is implementation-only.
+- Desktop pytest consuming the fixtures stays open (M4 completion); duplicate tag_ids are trusted not to occur (server PK-dedupes).
+- Note: docs/MOBILE_PLAN.md was untracked in this tree — the status-line commit brings it into git whole.
+Testing instructions
+make -C frontend check          # sync pkg: typecheck + 34 tests + web suite + build
+make -C mobile mobile-check     # typecheck + 76 pure (incl. fixture-over-SQL) + 114 component
+make i18n-check                 # 724/724
+Quickest single runs: cd frontend/packages/sync && npx vitest run (conformance fixtures included); cd mobile && npx vitest run tests/pure/mirrorFixtures.test.ts (same fixtures over the real SQLite mirror). Manual smoke: pin a book in the picker → Home chip goes "Syncing…" then "Online"; airplane-mode + pull-to-refresh shows "Sync failed"; re-pin another book re-pulls from zero.
