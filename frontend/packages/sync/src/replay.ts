@@ -16,7 +16,7 @@ import type { OutboxEntry, Rejection } from "./outbox";
 /** What one request produced. `message` is the server's, verbatim. */
 export interface SendResponse {
   status: number;
-  message: string;
+  message?: string;
 }
 
 /** One request for one entry. Throws when the server cannot be reached. */
@@ -68,7 +68,7 @@ export async function replayQueue(
       return result;
     }
     // 400 / 404 / 409 / 422 and any other judgement of the command itself.
-    result.rejected.push({ entry, status: response.status, message: response.message });
+    result.rejected.push({ entry, status: response.status, message: response.message ?? "" });
   }
   return result;
 }

@@ -494,42 +494,7 @@ export async function readState(db: SqliteDb, bookId: string): Promise<MirrorSta
   const splitTagRows = await db.getAllAsync<Row>(
     "SELECT split_id, tag_id FROM mirror_split_tag ORDER BY split_id, position",
   );
-
-  const tagIdsBySplit = new Map<string, string[]>();
-  for (const row of splitTagRows) {
-    const list = tagIdsBySplit.get(asText(row.split_id)) ?? [];
-    list.push(asText(row.tag_id));
-    tagIdsBySplit.set(asText(row.split_id), list);
-  }
-
-  const splitsByTx = new Map<string, MirrorState["transactions"][number]["splits"]>();
-  for (const row of splitRows) {
-    const list = splitsByTx.get(asText(row.transaction_id)) ?? [];
-    list.push({
-      id: asText(row.id),
-      account_id: asText(row.account_id),
-      action: asText(row.action),
-      memo: asText(row.memo),
-      number: asText(row.number),
-      payee_id: asNullableText(row.payee_id),
-      reconcile_date: asNullableText(row.reconcile_date),
-      reconcile_state: asText(row.reconcile_state) as never,
-      price: asRate(row.price_num, row.price_den),
-      implied_price: asRate(row.implied_price_num, row.implied_price_den),
-      quantity: {
-        commodity_id: asText(row.quantity_commodity_id),
-        minor: asInt(row.quantity_minor),
-        scale: asInt(row.quantity_scale),
-      },
-      value: {
-        commodity_id: asText(row.value_commodity_id),
-        minor: asInt(row.value_minor),
-        scale: asInt(row.value_scale),
-      },
-      tag_ids: tagIdsBySplit.get(asText(row.id)) ?? [],
-    });
-    splitsByTx.set(asText(row.transaction_id), list);
-  }
+  const transactions = assembleTransactions(transactionRows, splitRows, splitTagRows);
 
   return {
     book: bookRow
@@ -607,21 +572,132 @@ export async function readState(db: SqliteDb, bookId: string): Promise<MirrorSta
       revision: asInt(row.revision),
     })),
     schedules: schedules.map((row) => JSON.parse(asText(row.data))),
-    transactions: transactionRows.map((row) => ({
+    transactions,
+  };
+}
+
+/** Transaction rows plus their splits, reassembled into canonical entities. */
+function assembleTransactions(
+  transactionRows: readonly Row[],
+  splitRows: readonly Row[],
+  splitTagRows: readonly Row[],
+): MirrorState["transactions"] {
+  const tagIdsBySplit = new Map<string, string[]>();
+  for (const row of splitTagRows) {
+    const list = tagIdsBySplit.get(asText(row.split_id)) ?? [];
+    list.push(asText(row.tag_id));
+    tagIdsBySplit.set(asText(row.split_id), list);
+  }
+
+  const splitsByTx = new Map<string, MirrorState["transactions"][number]["splits"]>();
+  for (const row of splitRows) {
+    const list = splitsByTx.get(asText(row.transaction_id)) ?? [];
+    list.push({
       id: asText(row.id),
-      date: asText(row.date),
+      account_id: asText(row.account_id),
+      action: asText(row.action),
       memo: asText(row.memo),
       number: asText(row.number),
       payee_id: asNullableText(row.payee_id),
-      currency_id: asText(row.currency_id),
-      rounding: asText(row.rounding) as never,
-      entered_at: asNullableText(row.entered_at),
-      imported_id: asNullableText(row.imported_id),
+      reconcile_date: asNullableText(row.reconcile_date),
       reconcile_state: asText(row.reconcile_state) as never,
-      locked: asBool(row.locked),
-      is_stock_split: asBool(row.is_stock_split),
-      revision: asInt(row.revision),
-      splits: splitsByTx.get(asText(row.id)) ?? [],
-    })),
+      price: asRate(row.price_num, row.price_den),
+      implied_price: asRate(row.implied_price_num, row.implied_price_den),
+      quantity: {
+        commodity_id: asText(row.quantity_commodity_id),
+        minor: asInt(row.quantity_minor),
+        scale: asInt(row.quantity_scale),
+      },
+      value: {
+        commodity_id: asText(row.value_commodity_id),
+        minor: asInt(row.value_minor),
+        scale: asInt(row.value_scale),
+      },
+      tag_ids: tagIdsBySplit.get(asText(row.id)) ?? [],
+    });
+    splitsByTx.set(asText(row.transaction_id), list);
+  }
+
+  return transactionRows.map((row) => ({
+    id: asText(row.id),
+    date: asText(row.date),
+    memo: asText(row.memo),
+    number: asText(row.number),
+    payee_id: asNullableText(row.payee_id),
+    currency_id: asText(row.currency_id),
+    rounding: asText(row.rounding) as never,
+    entered_at: asNullableText(row.entered_at),
+    imported_id: asNullableText(row.imported_id),
+    reconcile_state: asText(row.reconcile_state) as never,
+    locked: asBool(row.locked),
+    is_stock_split: asBool(row.is_stock_split),
+    revision: asInt(row.revision),
+    splits: splitsByTx.get(asText(row.id)) ?? [],
+  }));
+}
+
+/**
+ * One transaction as the mirror holds it — the base an optimistic edit
+ * builds on (E5.3), read without pulling the whole mirror through.
+ */
+export async function readTransactionEntity(
+  db: SqliteDb,
+  bookId: string,
+  transactionId: string,
+): Promise<MirrorState["transactions"][number] | null> {
+  const row = await db.getFirstAsync<Row>(
+    "SELECT * FROM mirror_transaction WHERE book_id = ? AND id = ?",
+    bookId,
+    transactionId,
+  );
+  if (row == null) return null;
+  const splitRows = await db.getAllAsync<Row>(
+    "SELECT * FROM mirror_split WHERE transaction_id = ? ORDER BY position",
+    transactionId,
+  );
+  const splitTagRows = await db.getAllAsync<Row>(
+    "SELECT split_id, tag_id FROM mirror_split_tag WHERE split_id IN (SELECT id FROM mirror_split WHERE transaction_id = ?) ORDER BY split_id, position",
+    transactionId,
+  );
+  return assembleTransactions([row], splitRows, splitTagRows)[0] ?? null;
+}
+
+/** One plan by account — a budget month patch (E5.3) builds on it. */
+export async function readBudgetByAccount(
+  db: SqliteDb,
+  bookId: string,
+  accountId: string,
+): Promise<MirrorBudget | null> {
+  const row = await db.getFirstAsync<Row>(
+    "SELECT * FROM mirror_budget WHERE book_id = ? AND account_id = ?",
+    bookId,
+    accountId,
+  );
+  if (row == null) return null;
+  return {
+    id: asText(row.id),
+    account_id: asText(row.account_id),
+    currency_id: asText(row.currency_id),
+    months: await readMonths(db, asText(row.id)),
+    revision: asInt(row.revision),
+  };
+}
+
+/**
+ * What the optimistic builders (E5.3) need to value a queued command: the
+ * book's base commodity and the exact scale of every commodity an account
+ * can hold.
+ */
+export async function readOptimisticRefs(
+  db: SqliteDb,
+  bookId: string,
+): Promise<{ baseCurrencyId: string | null; factors: Map<string, number>; accountCommodity: Map<string, string> }> {
+  const bookRow = await db.getFirstAsync<Row>("SELECT base_currency_id FROM mirror_book WHERE id = ?", bookId);
+  const commodities = await db.getAllAsync<Row>("SELECT id, minor_unit_factor FROM mirror_commodity WHERE book_id = ?", bookId);
+  const accounts = await db.getAllAsync<Row>("SELECT id, commodity_id FROM mirror_account WHERE book_id = ?", bookId);
+  return {
+    baseCurrencyId: bookRow ? asNullableText(bookRow.base_currency_id) : null,
+    factors: new Map(commodities.map((row) => [asText(row.id), asInt(row.minor_unit_factor)])),
+    accountCommodity: new Map(accounts.map((row) => [asText(row.id), asText(row.commodity_id)])),
   };
 }

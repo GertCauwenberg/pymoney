@@ -20,7 +20,7 @@ import {
 } from "../../src/sync/SyncProvider";
 
 function fakeEngine() {
-  let status: SyncEngineStatus = { phase: "idle", lastSyncAt: null, lastError: null };
+  let status: SyncEngineStatus = { phase: "idle", lastSyncAt: null, lastError: null, pending: 0, rejected: 0 };
   const listeners = new Set<() => void>();
   return {
     syncPinned: jest.fn(async (_pin: string | null) => {}),

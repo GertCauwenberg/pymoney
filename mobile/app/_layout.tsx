@@ -33,9 +33,12 @@ import { PickerUsage } from "../src/data/pickerUsage";
 import { PickerUsageProvider } from "../src/data/PickerUsageProvider";
 import { SqliteKvStore } from "../src/data/sqliteKv";
 import { loadTheme, saveTheme } from "../src/data/themePrefs";
-import { SqliteReplicaStore } from "../src/offline/db";
+import { SqliteReplicaStore, type SqliteDb } from "../src/offline/db";
 import { openDeviceDb } from "../src/offline/openDevice";
+import { applyQueuedEntry } from "../src/offline/optimistic";
+import { SqliteOutboxStore } from "../src/offline/outbox";
 import { SyncEngine } from "../src/offline/sync";
+import { apiSendCommand } from "../src/offline/writes";
 import { SyncProvider } from "../src/sync/SyncProvider";
 import {
   SchemeProvider,
@@ -107,6 +110,8 @@ export default function RootLayout() {
   const [prefs, setPrefs] = useState<BookPrefs | null>(null);
   const [usage, setUsage] = useState<PickerUsage | null>(null);
   const [replica, setReplica] = useState<SqliteReplicaStore | null>(null);
+  const [outbox, setOutbox] = useState<SqliteOutboxStore | null>(null);
+  const [deviceDb, setDeviceDb] = useState<SqliteDb | null>(null);
   const [event, setEvent] = useState<UnauthorizedEvent | null>(null);
 
   const auth = useMemo(() => new SecureAuthStore(), []);
@@ -129,16 +134,20 @@ export default function RootLayout() {
 
   const client = useMemo(() => createApiClient({ auth, onUnauthorized }), [auth, onUnauthorized]);
 
-  // E5.1: the sync engine pulls the pinned book's mirror over the changelog.
+  // E5.1/E5.3: the sync engine drains the outbox and pulls the pinned book's
+  // mirror over the changelog.
   const engine = useMemo(
     () =>
-      replica
+      replica && outbox && deviceDb
         ? new SyncEngine({
             store: replica,
+            outbox,
+            send: apiSendCommand((method, path, body, key) => client.request(method, path, body, key)),
+            applyQueued: (entry) => applyQueuedEntry(deviceDb, entry),
             fetchPage: (bookId, since) => client.changes(bookId, { since, limit_rows: 2000 }),
           })
         : null,
-    [replica, client],
+    [replica, outbox, deviceDb, client],
   );
 
   useEffect(() => {
@@ -169,6 +178,8 @@ export default function RootLayout() {
         setPrefs(opened);
         setUsage(new PickerUsage(store));
         setReplica(new SqliteReplicaStore(db));
+        setOutbox(new SqliteOutboxStore(db));
+        setDeviceDb(db);
         setLocale(storedLocale);
         setOverride(storedTheme);
       }
