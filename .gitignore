@@ -23,6 +23,7 @@ node_modules/
 .coverage.*
 coverage.xml
 htmlcov/
+coverage/
 
 # Local environment overrides (never commit secrets)
 .env
