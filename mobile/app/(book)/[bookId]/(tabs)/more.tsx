@@ -12,6 +12,7 @@ import { useBookId } from "../../../../src/book/BookScope";
 import { useUnauthorized } from "../../../../src/api/unauthorized";
 import { LanguageBar } from "../../../../src/i18n/LanguageBar";
 import { ThemeBar } from "../../../../src/theme/ThemeBar";
+import { useSyncStatus } from "../../../../src/sync/SyncProvider";
 import { useBookPrefs, useBookPrefsSnapshot } from "../../../../src/data/BookPrefsProvider";
 import { useThemedStyles, type Theme } from "../../../../src/theme";
 
@@ -70,6 +71,7 @@ export default function MoreTab() {
   const logout = useLogout();
   const prefs = useBookPrefs();
   const { offlinePinBookId } = useBookPrefsSnapshot();
+  const { pending, rejected } = useSyncStatus();
   const { consume } = useUnauthorized();
   const user = session.data ?? null;
 
@@ -98,6 +100,25 @@ export default function MoreTab() {
           onValueChange={(on) => void prefs.setOfflinePinBookId(on ? bookId : null)}
           testID="more-pin"
         />
+      </View>
+      {/* E5.3: the queue in the chrome — what waits and what was refused. */}
+      <View>
+        <Text style={styles.label}>{t("Sync")}</Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push({ pathname: "/(book)/[bookId]/sync-issues", params: { bookId } })}
+          testID="more-sync-issues"
+        >
+          <Text style={styles.value}>{t("Sync issues")}</Text>
+          <Text style={styles.hint} testID="more-sync-counts">
+            {pending + rejected === 0
+              ? t("Nothing is waiting.")
+              : [
+                  ...(pending > 0 ? [t("{count} waiting for the server", { count: pending })] : []),
+                  ...(rejected > 0 ? [t("{count} rejected…", { count: rejected })] : []),
+                ].join(" · ")}
+          </Text>
+        </Pressable>
       </View>
       <LanguageBar />
       <ThemeBar />

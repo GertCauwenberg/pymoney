@@ -190,7 +190,9 @@ describe("the write coordinator", () => {
         return "applied";
       },
       call: options.call as never,
+      pinnedBookId: () => "b1",
       onQueued: () => queued.push(1),
+      onSettled: () => undefined,
     });
     return { writer, applied, queued };
   }
@@ -254,5 +256,23 @@ describe("the write coordinator", () => {
     // No direct attempt at all: the request goes out with the queue.
     expect(calls).toEqual([]);
     expect((await outbox.list()).map((e) => e.idempotencyKey)).toEqual(["mobile-k1", "mobile-k2"]);
+  });
+
+  it("a book that is not kept offline is online-only: an unreachable write fails visibly, never vanishes", async () => {
+    const { outbox } = await fresh();
+    const writer = new WriteCoordinator({
+      outbox,
+      applyQueued: async () => "applied",
+      call: async () => {
+        throw new TypeError("Network request failed");
+      },
+      pinnedBookId: () => "b1",
+      onQueued: () => undefined,
+      onSettled: () => undefined,
+    });
+    await expect(
+      writer.write("b2", createTransactionCommand("b2", createBody), "mobile-k1"),
+    ).rejects.toThrow("The server could not be reached.");
+    expect(await outbox.list()).toEqual([]);
   });
 });

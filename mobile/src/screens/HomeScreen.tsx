@@ -69,6 +69,23 @@ function createStyles(theme: Theme) {
       fontSize: 13,
       color: theme.colors.negative,
     },
+    banner: {
+      gap: 2,
+      borderWidth: 1,
+      borderColor: theme.colors.warningBorder,
+      backgroundColor: theme.colors.warningBg,
+      borderRadius: theme.radius.sm,
+      padding: theme.spacing.md,
+    },
+    bannerText: {
+      fontSize: 13,
+      color: theme.colors.warningText,
+    },
+    bannerAction: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: theme.colors.warningText,
+    },
   });
 }
 
@@ -79,7 +96,7 @@ export function HomeScreen() {
   const bookId = useBookId();
   const book = useBook(bookId);
   const syncNow = useSyncNow();
-  const { state } = useSyncStatus();
+  const { state, rejected } = useSyncStatus();
   return (
     <ScrollView
       contentContainerStyle={styles.container}
@@ -99,6 +116,18 @@ export function HomeScreen() {
         {book.data?.role ? <Text style={styles.role}>{t(book.data.role)}</Text> : null}
         {book.error ? <Text style={styles.error}>{book.error.message}</Text> : null}
         <SyncStatusChip />
+        {/* E5.3: rejections are never silent — the banner leads to the repair. */}
+        {rejected > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push({ pathname: "/(book)/[bookId]/sync-issues", params: { bookId } })}
+            style={styles.banner}
+            testID="home-sync-banner"
+          >
+            <Text style={styles.bannerText}>{t("Some changes were refused by the server.")}</Text>
+            <Text style={styles.bannerAction}>{t("Sync issues")}</Text>
+          </Pressable>
+        ) : null}
       </View>
       <View>
         <Text style={styles.sectionTitle}>{t("Quick actions")}</Text>

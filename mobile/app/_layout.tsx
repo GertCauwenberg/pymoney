@@ -38,7 +38,7 @@ import { openDeviceDb } from "../src/offline/openDevice";
 import { applyQueuedEntry } from "../src/offline/optimistic";
 import { SqliteOutboxStore } from "../src/offline/outbox";
 import { SyncEngine } from "../src/offline/sync";
-import { apiSendCommand } from "../src/offline/writes";
+import { apiSendCommand, WriteCoordinator } from "../src/offline/writes";
 import { SyncProvider } from "../src/sync/SyncProvider";
 import {
   SchemeProvider,
@@ -150,6 +150,28 @@ export default function RootLayout() {
     [replica, outbox, deviceDb, client],
   );
 
+  // E5.3: the write path — direct when the server answers, the outbox when
+  // it cannot be reached. Only the pinned book queues offline.
+  const writer = useMemo(
+    () =>
+      outbox && deviceDb && prefs && engine
+        ? new WriteCoordinator({
+            outbox,
+            applyQueued: (entry) => applyQueuedEntry(deviceDb, entry),
+            call: (draft, key) => client.request(draft.method, draft.path, draft.body ?? undefined, key),
+            pinnedBookId: () => prefs.getSnapshot().offlinePinBookId,
+            // Post-write trigger: drain what just queued.
+            onQueued: () => void engine.syncPinned(prefs.getSnapshot().offlinePinBookId),
+            // What the direct mutations did on success: keep the book fresh.
+            onSettled: (bookId) => {
+              void queryClient.invalidateQueries({ queryKey: ["books", bookId] });
+              void queryClient.invalidateQueries({ queryKey: keys.books });
+            },
+          })
+        : null,
+    [outbox, deviceDb, prefs, engine, client, queryClient],
+  );
+
   useEffect(() => {
     let cancelled = false;
     void auth.ready().then(() => {
@@ -210,13 +232,13 @@ export default function RootLayout() {
 
   return (
     <SchemeProvider override={override} onChange={changeOverride}>
-      {!authReady || !prefs || !usage || !engine ? (
+      {!authReady || !prefs || !usage || !engine || !writer || !outbox ? (
         <Splash />
       ) : (
         <UnauthorizedProvider value={unauthorized}>
           <ApiProvider client={client} queryClient={queryClient}>
             <BookPrefsProvider prefs={prefs}>
-              <SyncProvider engine={engine}>
+              <SyncProvider engine={engine} outbox={outbox} writer={writer}>
                 <PickerUsageProvider usage={usage}>
                   <I18nProvider locale={locale} onChange={changeLocale}>
                     <ThemedStatusBar />

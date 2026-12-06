@@ -1,9 +1,11 @@
 /**
  * The transaction entry screen (E3.1): one `TransactionDraft` on the stack
- * over the tab bar, posted with `draftToTransactionIn` under a client
- * UUIDv7 id and one `Idempotency-Key` per form instance — a retry after a
- * dropped connection re-sends the same body, so the server replays to the
- * first transaction instead of booking a second.
+ * over the tab bar, sent through the write path (E5.3) as
+ * `draftToTransactionIn` under a client UUIDv7 id and one `Idempotency-Key`
+ * per form instance — a retry after a dropped connection re-sends the same
+ * body, so the server replays to the first transaction instead of booking a
+ * second. A write the server cannot confirm queues in the outbox and shows
+ * at once, marked pending.
  *
  * Picking a payee fills the two blanks web fills (see `src/ledger/prefill.ts`)
  * and nothing else; the lookup is a convenience, so a failure is silent.
@@ -19,15 +21,16 @@ import {
   useApi,
   useBook,
   useCommodities,
-  useCreateTransaction,
   usePayees,
   useT,
   useTags,
 } from "@pymoney/core/hooks";
+import { createTransactionCommand } from "@pymoney/sync";
 
 import { useBookId } from "../book/BookScope";
 import { DraftForm } from "../ledger/DraftForm";
 import { prefillAmount, prefillCategory } from "../ledger/prefill";
+import { useWriteForm } from "../sync/useWriteForm";
 import { useThemedStyles, type Theme } from "../theme";
 
 function createStyles(theme: Theme) {
@@ -63,7 +66,7 @@ export function TransactionEntryScreen() {
   const [clientId] = useState(() => uuidv7());
   const [idempotencyKey] = useState(() => `mobile-${uuidv7()}`);
 
-  const create = useCreateTransaction(bookId);
+  const create = useWriteForm(bookId);
 
   const currency = commodities.find((c) => c.id === book.data?.base_currency_id);
   const commoditiesById = new Map(commodities.map((c) => [c.id, c]));
@@ -109,22 +112,26 @@ export function TransactionEntryScreen() {
     };
   }, [payeeId, payeesQuery.data, accountsQuery.data, currency, api, bookId]);
 
-  // `DraftForm` only calls this when `validateDraft` is happy.
+  // `DraftForm` only calls this when `validateDraft` is happy. A refused
+  // draft keeps the form open with the server's message, verbatim; a queued
+  // one resolves at once and shows as pending.
   const submit = () => {
     if (currency === undefined) return;
-    create.mutate(
-      {
-        body: { ...draftToTransactionIn(draft, new Map(accounts.map((a) => [a.id, a])), currency), id: clientId },
+    void create
+      .submit(
+        createTransactionCommand(bookId, {
+          ...draftToTransactionIn(draft, new Map(accounts.map((a) => [a.id, a])), currency),
+          id: clientId,
+        }),
         idempotencyKey,
-      },
-      {
-        onSuccess: (saved) =>
-          router.replace({
-            pathname: "/(book)/[bookId]/transactions/[transactionId]",
-            params: { bookId, transactionId: saved.id },
-          }),
-      },
-    );
+      )
+      .then((outcome) =>
+        router.replace({
+          pathname: "/(book)/[bookId]/transactions/[transactionId]",
+          params: { bookId, transactionId: outcome.entityId },
+        }),
+      )
+      .catch(() => undefined);
   };
 
   if (currency === undefined || book.data === undefined) {
@@ -146,8 +153,8 @@ export function TransactionEntryScreen() {
         tags={tags}
         currency={currency}
         commodities={commoditiesById}
-        submitting={create.isPending}
-        error={create.error ? create.error.message : null}
+        submitting={create.submitting}
+        error={create.error}
         onSubmit={submit}
       />
     </ScrollView>

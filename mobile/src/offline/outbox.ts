@@ -9,7 +9,7 @@
  * server's message verbatim — until the user repairs or discards it. Nothing
  * queued is ever dropped silently.
  */
-import type { OutboxEntry, OutboxStore } from "@pymoney/sync";
+import type { ObservableOutbox, OutboxEntry } from "@pymoney/sync";
 
 import type { SqliteDb } from "./mirror";
 
@@ -49,8 +49,26 @@ function rowToEntry(row: Row): OutboxEntry {
   };
 }
 
-export class SqliteOutboxStore implements OutboxStore {
+export class SqliteOutboxStore implements ObservableOutbox {
+  private version = 0;
+  private readonly listeners = new Set<() => void>();
+
   constructor(private readonly db: SqliteDb) {}
+
+  /** Every mutation bumps the version — the chrome re-reads through it. */
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  getVersion = (): number => this.version;
+
+  private bump(): void {
+    this.version += 1;
+    for (const listener of this.listeners) listener();
+  }
 
   async enqueue(entry: Omit<OutboxEntry, "seq" | "state" | "error">): Promise<OutboxEntry> {
     await this.db.runAsync(
@@ -62,7 +80,8 @@ export class SqliteOutboxStore implements OutboxStore {
       entry.entityId, entry.idempotencyKey, entry.queuedAt, entry.summary,
     );
     const row = await this.db.getFirstAsync<Row>("SELECT last_insert_rowid() AS seq");
-    return { ...entry, seq: Number(row!.seq), state: "pending", error: null };
+    this.bump();
+    return { ...entry, seq: Number(row?.seq ?? 0), state: "pending", error: null };
   }
 
   async list(): Promise<OutboxEntry[]> {
@@ -72,10 +91,12 @@ export class SqliteOutboxStore implements OutboxStore {
 
   async dequeue(seq: number): Promise<void> {
     await this.db.runAsync("DELETE FROM outbox WHERE seq = ?", seq);
+    this.bump();
   }
 
   async markRejected(seq: number, message: string): Promise<void> {
     await this.db.runAsync("UPDATE outbox SET state = 'rejected', error = ? WHERE seq = ?", message, seq);
+    this.bump();
   }
 
   async counts(): Promise<{ pending: number; rejected: number }> {
@@ -98,5 +119,6 @@ export class SqliteOutboxStore implements OutboxStore {
 
   async clear(): Promise<void> {
     await this.db.runAsync("DELETE FROM outbox");
+    this.bump();
   }
 }

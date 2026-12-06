@@ -30,8 +30,12 @@ export interface WriteDeps {
    * anything else when the server cannot be reached (the write queues).
    */
   call: (draft: CommandDraft, idempotencyKey: string) => Promise<unknown>;
+  /** The one book whose writes may queue offline (the mirror's book). */
+  pinnedBookId: () => string | null;
   /** Called once a write queued — the post-write sync trigger. */
   onQueued: () => void;
+  /** Called once a write settled, queued or confirmed — the query refresh. */
+  onSettled: (bookId: string) => void;
   now?: () => Date;
 }
 
@@ -44,6 +48,7 @@ export class WriteCoordinator {
     if ((await this.deps.outbox.counts()).pending > 0) return this.queue(bookId, draft, idempotencyKey);
     try {
       await this.deps.call(draft, idempotencyKey);
+      this.deps.onSettled(bookId);
       return { entityId: draft.entityId, queued: false };
     } catch (error) {
       // The server judged the command — that is the form's message to show.
@@ -53,6 +58,9 @@ export class WriteCoordinator {
   }
 
   private async queue(bookId: string, draft: CommandDraft, idempotencyKey: string): Promise<WriteOutcome> {
+    // The mirror and the queue hold one book; a write to any other book is
+    // online-only and must fail visibly rather than vanish (MOBILE.md B).
+    if (this.deps.pinnedBookId() !== bookId) throw new Error("The server could not be reached.");
     const queuedAt = (this.deps.now ? this.deps.now() : new Date()).toISOString();
     const entry = await this.deps.outbox.enqueue({
       bookId,
@@ -62,6 +70,7 @@ export class WriteCoordinator {
     });
     await this.deps.applyQueued(entry);
     this.deps.onQueued();
+    this.deps.onSettled(bookId);
     return { entityId: draft.entityId, queued: true };
   }
 }

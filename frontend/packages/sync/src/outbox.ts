@@ -68,6 +68,12 @@ export interface OutboxStore {
   clear(): Promise<void>;
 }
 
+/** The queue as the UI observes it: every mutation bumps `getVersion`. */
+export interface ObservableOutbox extends OutboxStore {
+  subscribe(listener: () => void): () => void;
+  getVersion(): number;
+}
+
 // -- the command registry ---------------------------------------------------
 
 function summaryOf(date: string | null | undefined, memo: string | null | undefined, fallback: string): string {

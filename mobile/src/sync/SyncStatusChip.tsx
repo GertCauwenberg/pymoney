@@ -1,7 +1,7 @@
 /**
  * Sync status chip (E2.1), rendered from `useSyncStatus` (E5.1): the pull
- * state and the last sync time. Pending/rejected counts arrive with the
- * outbox (E5.3), stale stamps with E5.2.
+ * state, the last sync time, and the queue's counts (E5.3) — what is still
+ * on its way and what the server refused. Stale stamps arrive with E5.2.
  */
 import { StyleSheet, Text, View } from "react-native";
 
@@ -45,8 +45,12 @@ function createStyles(theme: Theme) {
 export function SyncStatusChip() {
   const t = useT();
   const styles = useThemedStyles(createStyles);
-  const { state } = useSyncStatus();
+  const { state, pending, rejected } = useSyncStatus();
   const label = state === "syncing" ? t("Syncing…") : state === "error" ? t("Sync failed") : t("Online");
+  const counts = [
+    ...(pending > 0 ? [t("{count} waiting for the server", { count: pending })] : []),
+    ...(rejected > 0 ? [t("{count} rejected…", { count: rejected })] : []),
+  ].join(" · ");
   return (
     <View style={styles.chip} testID="home-sync-chip">
       <View
@@ -56,6 +60,11 @@ export function SyncStatusChip() {
         ]}
       />
       <Text style={styles.label}>{label}</Text>
+      {counts ? (
+        <Text style={styles.label} testID="home-sync-counts">
+          {counts}
+        </Text>
+      ) : null}
     </View>
   );
 }

@@ -1,9 +1,14 @@
 /**
- * Sync triggers and status (E5.1). The engine (`src/offline/sync.ts`) does
- * the pulling; this wires the four triggers — app foreground, connectivity
- * returning, the offline pin changing (wipe + fresh pull), and manual
- * `useSyncNow` — and publishes `useSyncStatus`, the E2.1 seam the
- * `SyncStatusChip` renders. Reads the live pin from `BookPrefs`.
+ * Sync triggers and status (E5.1→E5.3). The engine (`src/offline/sync.ts`)
+ * does the draining and pulling; this wires the four triggers — app
+ * foreground, connectivity returning, the offline pin changing (wipe + fresh
+ * pull), and manual `useSyncNow` — and publishes `useSyncStatus`, the E2.1
+ * seam the `SyncStatusChip` renders. The outbox's pending/rejected counts and
+ * the Sync Issues rows (`useSyncIssues`) ride the queue's own version: every
+ * enqueue, dequeue and rejection re-renders the chrome at once.
+ *
+ * Writes go through `useWrite()` — the coordinator that sends direct when
+ * the server answers and queues when it cannot be reached (E5.3).
  */
 import NetInfo from "@react-native-community/netinfo";
 import {
@@ -13,13 +18,17 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { AppState } from "react-native";
 
+import type { CommandDraft, OutboxEntry, ObservableOutbox } from "@pymoney/sync";
+
 import { useBookPrefsSnapshot } from "../data/BookPrefsProvider";
 import type { SyncEngine } from "../offline/sync";
+import type { WriteCoordinator, WriteOutcome } from "../offline/writes";
 
 export interface SyncStatus {
   /** What the figures on screen are: live API until E5.2 reads the mirror. */
@@ -57,23 +66,52 @@ export const rnAppActivity: AppActivity = {
 
 interface SyncContextValue {
   status: SyncStatus;
+  /** The rejected writes, oldest first — the Sync Issues rows. */
+  issues: OutboxEntry[];
+  /** The queue itself: repair and discard settle entries through it. */
+  outbox: ObservableOutbox;
   syncNow: () => void;
+  write: (bookId: string, draft: CommandDraft, idempotencyKey: string) => Promise<WriteOutcome>;
 }
 
 const SyncContext = createContext<SyncContextValue | null>(null);
 
+/** Queue counts and issues, re-read whenever the queue's version bumps. */
+function useOutboxState(outbox: ObservableOutbox): { pending: number; rejected: number; issues: OutboxEntry[] } {
+  const version = useSyncExternalStore(outbox.subscribe, outbox.getVersion);
+  const [state, setState] = useState({ pending: 0, rejected: 0, issues: [] as OutboxEntry[] });
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const [counts, entries] = await Promise.all([outbox.counts(), outbox.list()]);
+      if (!cancelled) {
+        setState({ ...counts, issues: entries.filter((entry) => entry.state === "rejected") });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [outbox, version]);
+  return state;
+}
+
 export function SyncProvider({
   engine,
+  outbox,
+  writer,
   children,
   connectivity = netinfoConnectivity,
   activity = rnAppActivity,
 }: {
   engine: SyncEngine;
+  outbox: ObservableOutbox;
+  writer: WriteCoordinator;
   children: ReactNode;
   connectivity?: Connectivity;
   activity?: AppActivity;
 }) {
   const engineStatus = useSyncExternalStore(engine.subscribe, engine.getStatus);
+  const outboxState = useOutboxState(outbox);
   const { offlinePinBookId: pin } = useBookPrefsSnapshot();
   // Read by the triggers; updated only by the pin-change effect below, so a
   // trigger landing between that effect and the next render still pulls the
@@ -118,22 +156,46 @@ export function SyncProvider({
     void engine.syncPinned(pinRef.current);
   }, [engine]);
 
+  const write = useCallback(
+    (bookId: string, draft: CommandDraft, idempotencyKey: string) =>
+      writer.write(bookId, draft, idempotencyKey),
+    [writer],
+  );
+
   const status = useMemo<SyncStatus>(
     () => ({
       state: engineStatus.phase === "syncing" ? "syncing" : engineStatus.lastError ? "error" : "online",
-      pending: 0,
-      rejected: 0,
+      pending: outboxState.pending,
+      rejected: outboxState.rejected,
       lastSyncAt: engineStatus.lastSyncAt,
     }),
-    [engineStatus],
+    [engineStatus, outboxState],
   );
 
-  const value = useMemo(() => ({ status, syncNow }), [status, syncNow]);
+  const value = useMemo(
+    () => ({ status, issues: outboxState.issues, outbox, syncNow, write }),
+    [status, outboxState.issues, outbox, syncNow, write],
+  );
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
 }
 
 export function useSyncStatus(): SyncStatus {
   return useSyncContext().status;
+}
+
+/** The rejected writes, oldest first — the Sync Issues rows (E5.3). */
+export function useSyncIssues(): OutboxEntry[] {
+  return useSyncContext().issues;
+}
+
+/** The queue itself (E5.3): repair and discard settle entries through it. */
+export function useOutbox(): ObservableOutbox {
+  return useSyncContext().outbox;
+}
+
+/** The write path: direct when the server answers, the outbox when it cannot (E5.3). */
+export function useWrite(): (bookId: string, draft: CommandDraft, idempotencyKey: string) => Promise<WriteOutcome> {
+  return useSyncContext().write;
 }
 
 export function useSyncNow(): () => void {

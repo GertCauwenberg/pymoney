@@ -13,6 +13,7 @@ export {
   updateTransactionCommand,
   type CommandDraft,
   type CommandOp,
+  type ObservableOutbox,
   type OutboxEntry,
   type OutboxStore,
   type Rejection,

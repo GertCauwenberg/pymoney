@@ -20,14 +20,15 @@ import {
   useAccounts,
   useAttachments,
   useBook,
-  useDeleteTransaction,
   usePayees,
   useT,
   useTransaction,
 } from "@pymoney/core/hooks";
+import { deleteTransactionCommand } from "@pymoney/sync";
 
 import { useBookId } from "../book/BookScope";
 import { AmountText } from "../reports/AmountText";
+import { useWriteForm } from "../sync/useWriteForm";
 import { useThemedStyles, type Theme } from "../theme";
 
 const CAN_WRITE = new Set(["editor", "owner"]);
@@ -192,7 +193,7 @@ export function TransactionScreen({ transactionId }: { transactionId: string }) 
   const bookId = useBookId();
   const tx = useTransaction(bookId, transactionId);
   const book = useBook(bookId);
-  const remove = useDeleteTransaction(bookId);
+  const write = useWriteForm(bookId);
   const accounts = useAccounts(bookId, { include_closed: true });
   const payees = usePayees(bookId);
   const attachments = useAttachments(bookId, transactionId);
@@ -223,18 +224,21 @@ export function TransactionScreen({ transactionId }: { transactionId: string }) 
       ? t("A stock split is recorded, not edited. Delete it and record it again if the ratio was wrong.")
       : null);
 
-  const onDelete = () =>
-    remove.mutate(
-      { transactionId, idempotencyKey },
-      {
-        onSuccess: () => {
-          // Back to the list the transaction came from; a deep link straight
-          // to the detail has nothing to go back to — the book's Home.
-          if (router.canGoBack()) router.back();
-          else router.replace({ pathname: "/(book)/[bookId]", params: { bookId } });
-        },
-      },
-    );
+  const onDelete = () => {
+    void write
+      .submit(
+        // The summary the Sync Issues row shows if the server refuses.
+        deleteTransactionCommand(bookId, transactionId, { date: stored?.date, memo: stored?.memo }),
+        idempotencyKey,
+      )
+      .then(() => {
+        // Back to the list the transaction came from; a deep link straight
+        // to the detail has nothing to go back to — the book's Home.
+        if (router.canGoBack()) router.back();
+        else router.replace({ pathname: "/(book)/[bookId]", params: { bookId } });
+      })
+      .catch(() => undefined);
+  };
 
   return (
     <ScrollView contentContainerStyle={styles.container} testID="transaction-detail">
@@ -321,8 +325,8 @@ export function TransactionScreen({ transactionId }: { transactionId: string }) 
                   <View style={styles.confirmActions}>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityState={{ disabled: remove.isPending }}
-                      disabled={remove.isPending}
+                      accessibilityState={{ disabled: write.submitting }}
+                      disabled={write.submitting}
                       onPress={onDelete}
                       hitSlop={8}
                       testID="transaction-delete-yes"
@@ -340,7 +344,7 @@ export function TransactionScreen({ transactionId }: { transactionId: string }) 
                   </View>
                 </View>
               ) : null}
-              {remove.error ? <Text style={styles.error}>{remove.error.message}</Text> : null}
+              {write.error ? <Text style={styles.error}>{write.error}</Text> : null}
             </>
           )}
         </>

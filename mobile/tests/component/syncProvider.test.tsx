@@ -11,6 +11,8 @@ import { MemoryKvStore } from "../../src/data/kv";
 import { BookPrefs } from "../../src/data/bookPrefs";
 import { BookPrefsProvider } from "../../src/data/BookPrefsProvider";
 import type { SyncEngine, SyncEngineStatus } from "../../src/offline/sync";
+import type { WriteCoordinator } from "../../src/offline/writes";
+import type { ObservableOutbox } from "@pymoney/sync";
 import {
   SyncProvider,
   useSyncNow,
@@ -87,20 +89,54 @@ function Probe() {
   );
 }
 
+function fakeOutbox() {
+  return {
+    subscribe: (_listener: () => void) => () => undefined,
+    getVersion: () => 0,
+    enqueue: jest.fn(),
+    list: jest.fn(async () => []),
+    dequeue: jest.fn(async () => undefined),
+    markRejected: jest.fn(async () => undefined),
+    counts: jest.fn(async () => ({ pending: 0, rejected: 0 })),
+    pendingFor: jest.fn(async () => null),
+    clear: jest.fn(async () => undefined),
+    asOutbox(): ObservableOutbox {
+      return this as unknown as ObservableOutbox;
+    },
+  };
+}
+
+function fakeWriter() {
+  return {
+    write: jest.fn(async () => ({ entityId: "tx-1", queued: false })),
+    asWriter(): WriteCoordinator {
+      return this as unknown as WriteCoordinator;
+    },
+  };
+}
+
 async function mount(pin: string | null = null) {
   const prefs = new BookPrefs(new MemoryKvStore());
   await prefs.setOfflinePinBookId(pin);
   const engine = fakeEngine();
+  const outbox = fakeOutbox();
+  const writer = fakeWriter();
   const triggers = fakeTriggers();
   await render(
     <BookPrefsProvider prefs={prefs}>
-      <SyncProvider engine={engine.asEngine()} activity={triggers.activity} connectivity={triggers.connectivity}>
+      <SyncProvider
+        engine={engine.asEngine()}
+        outbox={outbox.asOutbox()}
+        writer={writer.asWriter()}
+        activity={triggers.activity}
+        connectivity={triggers.connectivity}
+      >
         <Probe />
       </SyncProvider>
     </BookPrefsProvider>,
   );
   await act(async () => {});
-  return { prefs, engine, triggers };
+  return { prefs, engine, outbox, writer, triggers };
 }
 
 describe("SyncProvider (E5.1)", () => {

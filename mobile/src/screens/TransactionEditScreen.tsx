@@ -2,10 +2,12 @@
  * Editing a transaction (E3.2): the entry form over the stored facts, seeded
  * with `draftFromTransaction` — every figure comes back as the exact decimal
  * of its minor unit, so a save without edits re-sends the stored figures. The
- * body is `draftToUpdateIn`, web's edit body, under one `Idempotency-Key` per
- * form instance — a retry after a dropped connection re-sends the same body
- * and patches once, as when posting (E5.3 queues the same way). No payee
- * prefill here: the lookup fills blanks in a fresh draft, never a stored one.
+ * body is `draftToUpdateIn`, web's edit body, sent through the write path
+ * (E5.3) under one `Idempotency-Key` per form instance — a retry after a
+ * dropped connection re-sends the same body and patches once. A write the
+ * server cannot confirm queues in the outbox and shows at once, marked
+ * pending. No payee prefill here: the lookup fills blanks in a fresh draft,
+ * never a stored one.
  */
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text } from "react-native";
@@ -20,11 +22,12 @@ import {
   useT,
   useTags,
   useTransaction,
-  useUpdateTransaction,
 } from "@pymoney/core/hooks";
+import { updateTransactionCommand } from "@pymoney/sync";
 
 import { useBookId } from "../book/BookScope";
 import { DraftForm } from "../ledger/DraftForm";
+import { useWriteForm } from "../sync/useWriteForm";
 import { useThemedStyles, type Theme } from "../theme";
 
 function createStyles(theme: Theme) {
@@ -71,28 +74,25 @@ function EditForm({
   const [draft, setDraft] = useState<TransactionDraft>(() => draftFromTransaction(tx, currency.id));
   // One key per form instance: a retry patches once.
   const [idempotencyKey] = useState(() => `mobile-${uuidv7()}`);
-  const update = useUpdateTransaction(bookId);
+  const update = useWriteForm(bookId);
 
   const submit = () => {
-    update.mutate(
-      {
-        transactionId: tx.id,
-        body: draftToUpdateIn(draft, new Map(accounts.map((a) => [a.id, a])), currency),
+    void update
+      .submit(
+        updateTransactionCommand(bookId, tx.id, draftToUpdateIn(draft, new Map(accounts.map((a) => [a.id, a])), currency)),
         idempotencyKey,
-      },
-      {
-        onSuccess: () => {
-          // Back to the detail underneath (the usual path); a deep link
-          // straight to the form has nothing to go back to.
-          if (router.canGoBack()) router.back();
-          else
-            router.replace({
-              pathname: "/(book)/[bookId]/transactions/[transactionId]",
-              params: { bookId, transactionId: tx.id },
-            });
-        },
-      },
-    );
+      )
+      .then(() => {
+        // Back to the detail underneath (the usual path); a deep link
+        // straight to the form has nothing to go back to.
+        if (router.canGoBack()) router.back();
+        else
+          router.replace({
+            pathname: "/(book)/[bookId]/transactions/[transactionId]",
+            params: { bookId, transactionId: tx.id },
+          });
+      })
+      .catch(() => undefined);
   };
 
   return (
@@ -105,8 +105,8 @@ function EditForm({
       tags={tags}
       currency={currency}
       commodities={commodities}
-      submitting={update.isPending}
-      error={update.error ? update.error.message : null}
+      submitting={update.submitting}
+      error={update.error}
       submitLabel={t("Save")}
       onSubmit={submit}
     />
