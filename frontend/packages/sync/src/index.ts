@@ -6,7 +6,34 @@
  */
 export { applyBatch, DELETION_ORDER, UPSERT_ORDER } from "./applyBatch";
 export { normaliseEntity } from "./normalise";
+export {
+  createTransactionCommand,
+  deleteTransactionCommand,
+  patchBudgetCommand,
+  updateTransactionCommand,
+  type CommandDraft,
+  type CommandOp,
+  type OutboxEntry,
+  type OutboxStore,
+  type Rejection,
+} from "./outbox";
+export {
+  optimisticBudgetMonths,
+  optimisticEffect,
+  optimisticTransactionCreate,
+  optimisticTransactionUpdate,
+  type OptimisticEffect,
+  type OptimisticOutcome,
+  type OptimisticRefs,
+} from "./optimistic";
 export { isDivergence, pullToHead, type FetchPage, type PullOptions, type PullResult } from "./pull";
+export {
+  replayQueue,
+  type ReplayResult,
+  type ReplayStop,
+  type SendCommand,
+  type SendResponse,
+} from "./replay";
 export {
   BATCH_FIELD,
   type EntityKind,

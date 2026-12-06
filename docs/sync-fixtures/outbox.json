@@ -1,0 +1,263 @@
+[
+  {
+    "name": "a 2xx dequeues the entry",
+    "queue": [
+      {
+        "op": "create_transaction",
+        "method": "POST",
+        "path": "/books/b1/transactions",
+        "body": { "id": "tx-1", "date": "2026-02-01" },
+        "entity_id": "tx-1",
+        "idempotency_key": "mobile-k1"
+      }
+    ],
+    "responses": [{ "status": 200 }],
+    "expected": {
+      "sent": ["mobile-k1"],
+      "rejected": [],
+      "pending": [],
+      "stopped": null
+    }
+  },
+  {
+    "name": "entries replay in queue order",
+    "queue": [
+      {
+        "op": "create_transaction",
+        "method": "POST",
+        "path": "/books/b1/transactions",
+        "body": { "id": "tx-1", "date": "2026-02-01" },
+        "entity_id": "tx-1",
+        "idempotency_key": "mobile-k1"
+      },
+      {
+        "op": "update_transaction",
+        "method": "PATCH",
+        "path": "/books/b1/transactions/tx-1",
+        "body": { "memo": "edited" },
+        "entity_id": "tx-1",
+        "idempotency_key": "mobile-k2"
+      },
+      {
+        "op": "delete_transaction",
+        "method": "DELETE",
+        "path": "/books/b1/transactions/tx-2",
+        "body": null,
+        "entity_id": "tx-2",
+        "idempotency_key": "mobile-k3"
+      }
+    ],
+    "responses": [{ "status": 200 }, { "status": 200 }, { "status": 204 }],
+    "expected": {
+      "sent": ["mobile-k1", "mobile-k2", "mobile-k3"],
+      "rejected": [],
+      "pending": [],
+      "stopped": null
+    }
+  },
+  {
+    "name": "a 4xx that judges the command is a rejection with the server's message, and the replay goes on",
+    "queue": [
+      {
+        "op": "create_transaction",
+        "method": "POST",
+        "path": "/books/b1/transactions",
+        "body": { "id": "tx-1", "date": "2026-02-01" },
+        "entity_id": "tx-1",
+        "idempotency_key": "mobile-k1"
+      },
+      {
+        "op": "create_transaction",
+        "method": "POST",
+        "path": "/books/b1/transactions",
+        "body": { "id": "tx-2", "date": "2026-02-02" },
+        "entity_id": "tx-2",
+        "idempotency_key": "mobile-k2"
+      }
+    ],
+    "responses": [
+      { "status": 422, "message": "Legs do not sum to zero." },
+      { "status": 200 }
+    ],
+    "expected": {
+      "sent": ["mobile-k2"],
+      "rejected": [
+        { "idempotency_key": "mobile-k1", "status": 422, "message": "Legs do not sum to zero." }
+      ],
+      "pending": [],
+      "stopped": null
+    }
+  },
+  {
+    "name": "a 404 judges the command too (gone)",
+    "queue": [
+      {
+        "op": "delete_transaction",
+        "method": "DELETE",
+        "path": "/books/b1/transactions/tx-1",
+        "body": null,
+        "entity_id": "tx-1",
+        "idempotency_key": "mobile-k1"
+      }
+    ],
+    "responses": [{ "status": 404, "message": "The transaction is gone." }],
+    "expected": {
+      "sent": [],
+      "rejected": [
+        { "idempotency_key": "mobile-k1", "status": 404, "message": "The transaction is gone." }
+      ],
+      "pending": [],
+      "stopped": null
+    }
+  },
+  {
+    "name": "each rejection records its own server message",
+    "queue": [
+      {
+        "op": "patch_budget",
+        "method": "PATCH",
+        "path": "/books/b1/accounts/a1/budget",
+        "body": { "months": { "2026-02": "45.00" } },
+        "entity_id": "a1",
+        "idempotency_key": "mobile-k1"
+      },
+      {
+        "op": "patch_budget",
+        "method": "PATCH",
+        "path": "/books/b1/accounts/a2/budget",
+        "body": { "months": { "2026-02": "1.00" } },
+        "entity_id": "a2",
+        "idempotency_key": "mobile-k2"
+      }
+    ],
+    "responses": [
+      { "status": 400, "message": "Not an amount." },
+      { "status": 422, "message": "The account is closed." }
+    ],
+    "expected": {
+      "sent": [],
+      "rejected": [
+        { "idempotency_key": "mobile-k1", "status": 400, "message": "Not an amount." },
+        { "idempotency_key": "mobile-k2", "status": 422, "message": "The account is closed." }
+      ],
+      "pending": [],
+      "stopped": null
+    }
+  },
+  {
+    "name": "a 401 forgets nothing but the session: stop, queue untouched",
+    "queue": [
+      {
+        "op": "create_transaction",
+        "method": "POST",
+        "path": "/books/b1/transactions",
+        "body": { "id": "tx-1", "date": "2026-02-01" },
+        "entity_id": "tx-1",
+        "idempotency_key": "mobile-k1"
+      },
+      {
+        "op": "create_transaction",
+        "method": "POST",
+        "path": "/books/b1/transactions",
+        "body": { "id": "tx-2", "date": "2026-02-02" },
+        "entity_id": "tx-2",
+        "idempotency_key": "mobile-k2"
+      }
+    ],
+    "responses": [{ "status": 401, "message": "The session has expired." }],
+    "expected": {
+      "sent": [],
+      "rejected": [],
+      "pending": ["mobile-k1", "mobile-k2"],
+      "stopped": { "reason": "unauthorized" }
+    }
+  },
+  {
+    "name": "a 5xx comes back later: stop, queue untouched",
+    "queue": [
+      {
+        "op": "create_transaction",
+        "method": "POST",
+        "path": "/books/b1/transactions",
+        "body": { "id": "tx-1", "date": "2026-02-01" },
+        "entity_id": "tx-1",
+        "idempotency_key": "mobile-k1"
+      }
+    ],
+    "responses": [{ "status": 503, "message": "The server is down." }],
+    "expected": {
+      "sent": [],
+      "rejected": [],
+      "pending": ["mobile-k1"],
+      "stopped": { "reason": "unavailable", "status": 503 }
+    }
+  },
+  {
+    "name": "a 429 is a pause, not a rejection",
+    "queue": [
+      {
+        "op": "create_transaction",
+        "method": "POST",
+        "path": "/books/b1/transactions",
+        "body": { "id": "tx-1", "date": "2026-02-01" },
+        "entity_id": "tx-1",
+        "idempotency_key": "mobile-k1"
+      }
+    ],
+    "responses": [{ "status": 429, "message": "Slow down." }],
+    "expected": {
+      "sent": [],
+      "rejected": [],
+      "pending": ["mobile-k1"],
+      "stopped": { "reason": "unavailable", "status": 429 }
+    }
+  },
+  {
+    "name": "a network error stops with the queue untouched",
+    "queue": [
+      {
+        "op": "create_transaction",
+        "method": "POST",
+        "path": "/books/b1/transactions",
+        "body": { "id": "tx-1", "date": "2026-02-01" },
+        "entity_id": "tx-1",
+        "idempotency_key": "mobile-k1"
+      },
+      {
+        "op": "create_transaction",
+        "method": "POST",
+        "path": "/books/b1/transactions",
+        "body": { "id": "tx-2", "date": "2026-02-02" },
+        "entity_id": "tx-2",
+        "idempotency_key": "mobile-k2"
+      }
+    ],
+    "responses": [{ "error": "network" }],
+    "expected": {
+      "sent": [],
+      "rejected": [],
+      "pending": ["mobile-k1", "mobile-k2"],
+      "stopped": { "reason": "offline" }
+    }
+  },
+  {
+    "name": "the replayed request carries the entry's own idempotency key",
+    "queue": [
+      {
+        "op": "create_transaction",
+        "method": "POST",
+        "path": "/books/b1/transactions",
+        "body": { "id": "tx-1", "date": "2026-02-01" },
+        "entity_id": "tx-1",
+        "idempotency_key": "mobile-the-key"
+      }
+    ],
+    "responses": [{ "status": 200 }],
+    "expected": {
+      "sent": ["mobile-the-key"],
+      "rejected": [],
+      "pending": [],
+      "stopped": null
+    }
+  }
+]
