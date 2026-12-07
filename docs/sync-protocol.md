@@ -1,7 +1,6 @@
 # Replica sync protocol
 
-**Status:** implemented for pull/apply in `@pymoney/sync` (2026-11); the
-outbox/replay half is specified here and lands with E5.3.
+**Status:** implemented (pull/apply 2026-11; outbox/replay E5.3, 2026-12).
 **Implementations:** desktop `desktop/src/pymoney_desktop/{replica,offline}.py`
 (reference), `frontend/packages/sync` (`@pymoney/sync`), mobile's expo-sqlite
 mirror (`mobile/src/offline/`). **Enforcement:** the conformance fixtures in
@@ -96,7 +95,7 @@ second 422 on the re-pull is an error (fail loud, never loop). Any other
 failure (network, 401, 5xx) stops the pull with the watermark untouched —
 the next trigger resumes.
 
-## 6. Outbox replay (specified here; implemented in E5.3)
+## 6. Outbox replay (implemented in E5.3)
 
 Writes that cannot reach the server queue in an outbox (op, method, path,
 body, `idempotency_key`, queued_at, summary). One command = one HTTP request.
@@ -121,3 +120,7 @@ idempotency key) or discard — never silently dropped.
 
 - 2026-11 — pull/apply specified and implemented (`@pymoney/sync`, mobile
   mirror); replay half specified ahead of E5.3.
+- 2026-12 — replay half implemented (E5.3): the outbox and command registry
+  in `@pymoney/sync`, the replay state machine with this section's
+  classification, and the optimistic mirror effects of queued commands.
+  `docs/sync-fixtures/outbox.json` pins the queue-state transitions.

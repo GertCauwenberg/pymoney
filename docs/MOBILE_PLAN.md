@@ -1,7 +1,7 @@
 # PyMoney Mobile — Implementation Plan
 
-**Status:** implemented up to E3.3 (main track) and E5.1 (offline mirror + pull, Track B); E9.1 flows partially landed
-**Last Updated:** 2026-12-05 (E3.2 edit + delete landed; all open questions decided — see §5 Decided)
+**Status:** implemented up to E3.2 + E5.1–E5.3 (E3.3 partial: Home quick-add in, its Add tab and prefill params pending); E9.1 flows partially landed
+**Last Updated:** 2026-12-06 (E5.3 outbox + rejections landed; all open questions decided — see §5 Decided)
 **Companion:** [MOBILE.md](MOBILE.md) — architecture design and ADRs (M1–M15)
 
 Phased work breakdown for the mobile client (Android + iOS). The plan serves
