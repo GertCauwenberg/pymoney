@@ -1528,6 +1528,7 @@ export interface components {
             readonly decisions?: string | null;
             /**
              * File
+             * Format: binary
              * @description The reviewed statement as CSV.
              */
             readonly file: string;
@@ -1546,6 +1547,7 @@ export interface components {
         readonly Body_import_kmymoney_file_books_import_kmymoney_post: {
             /**
              * File
+             * Format: binary
              * @description A .kmy file, gzipped or plain XML.
              */
             readonly file: string;
@@ -1569,6 +1571,7 @@ export interface components {
         readonly Body_inspect_csv_books__book_id__imports_csv_inspect_post: {
             /**
              * File
+             * Format: binary
              * @description A bank statement as CSV.
              */
             readonly file: string;
@@ -1577,6 +1580,7 @@ export interface components {
         readonly Body_preview_csv_books__book_id__accounts__account_id__imports_csv_preview_post: {
             /**
              * File
+             * Format: binary
              * @description The same statement as CSV.
              */
             readonly file: string;
@@ -1590,6 +1594,7 @@ export interface components {
         readonly Body_upload_attachment_books__book_id__transactions__transaction_id__attachments_post: {
             /**
              * File
+             * Format: binary
              * @description An image or a PDF.
              */
             readonly file: string;

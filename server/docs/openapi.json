@@ -520,6 +520,7 @@
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "The reviewed statement as CSV.",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -554,6 +555,7 @@
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "A .kmy file, gzipped or plain XML.",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -587,6 +589,7 @@
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "A bank statement as CSV.",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -602,6 +605,7 @@
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "The same statement as CSV.",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -623,6 +627,7 @@
           "file": {
             "contentMediaType": "application/octet-stream",
             "description": "An image or a PDF.",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
