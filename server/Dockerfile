@@ -97,7 +97,15 @@ COPY docs/openapi.json ./docs/openapi.json
 # is its own package (../desktop) with its own suite and its own coverage
 # gate, so nothing here is skipped and the gate below measures what the image
 # actually ships.
-RUN pip install --no-cache-dir -e '.[dev]' \
+#
+# --upgrade-strategy eager: this RUN can land on top of a cached runtime layer
+# whose dependency versions are days old, and a plain `pip install` keeps any
+# dependency that already satisfies its bound. The suite would then generate
+# the OpenAPI document from older libraries than CI's runner jobs resolve --
+# and tests/test_api_sync.py's drift test would fail on versions, not on code.
+# Eager upgrading re-resolves the whole tree as a fresh install would, on
+# every build that reaches this layer.
+RUN pip install --no-cache-dir --upgrade --upgrade-strategy eager -e '.[dev]' \
     && chown -R pymoney:pymoney /home/pymoney
 
 USER pymoney
