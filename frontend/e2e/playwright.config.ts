@@ -76,6 +76,7 @@ export default defineConfig({
         PYMONEY_AUTH_RATE_MAIL_PER_CLIENT: "0",
         PYMONEY_AUTH_RATE_LOGIN_GLOBAL: "0",
         PYMONEY_AUTH_RATE_MAIL_GLOBAL: "0",
+        PYMONEY_AUTH_BACKOFF_AFTER: "0",
         PYMONEY_MAIL_BACKEND: "file",
         PYMONEY_MAIL_FILE: mailbox,
         PYMONEY_PUBLIC_URL: `http://127.0.0.1:${webPort}`,

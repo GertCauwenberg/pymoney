@@ -19,9 +19,14 @@ keys are checked for every attempt:
   both of the keys above -- a botnet, or a forged header -- still cannot run
   without bound.
 
-A refused request is a 429 with ``Retry-After``. The limits are settings
-(``PYMONEY_AUTH_RATE_*``); zero turns a limit off, for a test that needs to log
-in five hundred times.
+On top of the counters, consecutive *failures* against one account put that
+account's next attempt on a growing wait (:class:`FailureBackoff`): a
+patient attacker's trickle gets slower the longer it runs, while a typo
+costs nothing. A refused request is a 429 with ``Retry-After``; every
+refusal is an alert on the audit log (see :mod:`pymoney.api.audit`), because
+the whole point of a throttle is to make guessing visible. The limits are
+settings (``PYMONEY_AUTH_RATE_*``, ``PYMONEY_AUTH_BACKOFF_*``); zero turns
+one off, for a test that needs to log in five hundred times.
 
 Behind a reverse proxy every client shares the proxy's address, which would
 throttle the whole household as one user. ``PYMONEY_CLIENT_IP_HEADER`` names
@@ -49,11 +54,13 @@ from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request, status
 
+from . import audit
 from .settings import Settings
 
 __all__ = [
     "THROTTLED_RESPONSE",
     "AuthThrottle",
+    "FailureBackoff",
     "RateLimiter",
     "client_address",
     "get_throttle",
@@ -120,6 +127,70 @@ class RateLimiter:
         return window
 
 
+@dataclass
+class FailureBackoff:
+    """A growing wait for whoever keeps getting the password wrong.
+
+    ``threshold`` failures against one account put the *next* attempt on a
+    wait of ``base`` seconds; every further failure doubles the wait, up to
+    ``cap``. The count starts over after a quiet hour or at the first
+    successful login, so a typo costs a second and guessing costs minutes.
+
+    Deliberately not a lockout. Anything keyed on an account is also a lever
+    a stranger can pull, so the worst a prober manages here is that the real
+    owner waits ``cap`` seconds between tries -- never a closed ledger that
+    only an emailed link can open.
+    """
+
+    threshold: int = 5
+    base: float = 2.0
+    cap: float = 120.0
+    quiet: float = 3600.0
+    now: Callable[[], float] = monotonic
+    _state: dict[str, tuple[int, float]] = field(default_factory=dict, repr=False)
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    @property
+    def enabled(self) -> bool:
+        return self.threshold > 0
+
+    def wait(self, key: str) -> float:
+        """Seconds until ``key`` may try again; 0 when it may right now.
+
+        Like :meth:`RateLimiter.retry_after` this records nothing: a refused
+        attempt must not extend the penalty.
+        """
+        if not self.enabled:
+            return 0.0
+        with self._lock:
+            streak, last = self._state.get(key, (0, 0.0))
+            if streak < self.threshold or self.now() - last > self.quiet:
+                return 0.0
+            return max(0.0, last + self._delay(streak) - self.now())
+
+    def failed(self, key: str) -> None:
+        """One more wrong password for ``key``."""
+        if not self.enabled:
+            return
+        with self._lock:
+            if len(self._state) > 10_000:
+                cutoff = self.now() - self.quiet
+                for stale in [k for k, w in self._state.items() if w[1] <= cutoff]:
+                    del self._state[stale]
+            streak, last = self._state.get(key, (0, 0.0))
+            if self.now() - last > self.quiet:
+                streak = 0
+            self._state[key] = (streak + 1, self.now())
+
+    def succeeded(self, key: str) -> None:
+        """The password was right: nothing is being guessed here (any more)."""
+        with self._lock:
+            self._state.pop(key, None)
+
+    def _delay(self, streak: int) -> float:
+        return min(self.cap, self.base * 2 ** (streak - self.threshold))
+
+
 class AuthThrottle:
     """The limiters the auth router consults, built once per application."""
 
@@ -137,6 +208,19 @@ class AuthThrottle:
             settings.auth_rate_mail_per_address, minute, now
         )
         self.mail_everywhere = RateLimiter(settings.auth_rate_mail_global, minute, now)
+        self.backoff = FailureBackoff(
+            threshold=settings.auth_backoff_after,
+            cap=float(settings.auth_backoff_max_seconds),
+            now=now,
+        )
+
+    def login_failed(self, who: str) -> None:
+        """A wrong password was submitted for ``who``: grow its backoff."""
+        self.backoff.failed(who.strip().casefold())
+
+    def login_succeeded(self, who: str) -> None:
+        """The password was right: this account is not being guessed at."""
+        self.backoff.succeeded(who.strip().casefold())
 
     def check(
         self, request: Request, settings: Settings, *, login: bool, who: str
@@ -157,8 +241,17 @@ class AuthThrottle:
             by_subject.retry_after(subject),
             everywhere.retry_after(_GLOBAL_KEY),
         )
+        if login:
+            wait = max(wait, self.backoff.wait(subject))
         if wait > 0:
             seconds = max(1, ceil(wait))
+            audit.alert(
+                "auth.throttled",
+                client=client,
+                subject=subject,
+                login=login,
+                retry_after=seconds,
+            )
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail=f"too many attempts; try again in {seconds} second(s)",

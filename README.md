@@ -188,6 +188,12 @@ All settings are `PYMONEY_*`-prefixed (plus `POSTGRES_*` for the database).
 | `PYMONEY_CLIENT_IP_HEADER` | — | Set to `X-Forwarded-For` behind a reverse proxy, with `PYMONEY_TRUSTED_PROXIES`. |
 | `PYMONEY_TRUSTED_PROXIES` | `[]` | Peers (IPs/CIDRs) allowed to set that header. Everything else is ignored. |
 | `PYMONEY_AUTH_RATE_*` | see `.env.example` | Throttling for login and email-sending endpoints, per client, per account and server-wide. |
+| `PYMONEY_AUTH_BACKOFF_*` | `5`, `120` | Failed logins before the next attempt waits, and the longest wait. Never a lockout. |
+
+Authentication events (failed and successful logins, throttled refusals) are
+logged one JSON object per line on the `pymoney.security` logger — greppable
+for `login.failed`, and refusals arrive at WARNING so log-based alerting
+picks up a brute-force campaign without paging over a typo.
 
 Migrations are a **deployment step**, never a start-up side effect:
 

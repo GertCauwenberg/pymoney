@@ -5619,6 +5619,7 @@
     },
     "/auth/login": {
       "post": {
+        "description": "The password check, and the trail it leaves.\n\nA wrong password grows the account's backoff and lands on the audit log\nwith the resolved client address; a throttle or backoff refusal is logged\nas an alert, so a guessing campaign is visible in the operator's log and\nnot just in the counters (see pymoney.api.audit). Never logged: the\npassword itself.",
         "operationId": "login_auth_login_post",
         "requestBody": {
           "content": {

@@ -36,9 +36,10 @@ from sqlalchemy.exc import IntegrityError
 from ...core.ids import new_id
 from ...i18n import translate
 from ...store import identity, write_transaction
+from .. import audit
 from ..deps import CurrentUser, get_engine, get_mailer, get_settings_dep
 from ..mail import Mailer, Message
-from ..ratelimit import THROTTLED_RESPONSE, Throttle
+from ..ratelimit import THROTTLED_RESPONSE, Throttle, client_address
 from ..schemas import (
     ActivateIn,
     DeleteMeIn,
@@ -543,6 +544,13 @@ def login(
     settings: Annotated[Settings, Depends(get_settings_dep)],
     throttle: Throttle,
 ) -> SessionOut:
+    """The password check, and the trail it leaves.
+
+    A wrong password grows the account's backoff and lands on the audit log
+    with the resolved client address; a throttle or backoff refusal is logged
+    as an alert, so a guessing campaign is visible in the operator's log and
+    not just in the counters (see pymoney.api.audit). Never logged: the
+    password itself."""
     # Before the lookup and the hash: the limit is on attempts, and the cost of
     # an attempt is paid whether or not the address exists.
     throttle.check(request, settings, login=True, who=body.email)
@@ -568,16 +576,32 @@ def login(
     # response time does not reveal which addresses are registered.
     ok = verify_password(body.password, stored)
     if row is None or not ok or not row.active:
+        throttle.login_failed(body.email)
+        audit.event(
+            "login.failed",
+            client=client_address(request, settings),
+            email=body.email.strip().casefold(),
+            known=row is not None,
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="wrong email or password",
         )
+    throttle.login_succeeded(body.email)
     if row.activated_at is None:
         # They own the account (the password was right), so saying why is safe.
+        audit.event(
+            "login.not_activated",
+            client=client_address(request, settings),
+            email=row.email,
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="this account has not been activated yet; follow the link in the email, or ask for a new one",
         )
+    audit.event(
+        "login.succeeded", client=client_address(request, settings), email=row.email
+    )
     return _session_out(
         engine,
         settings,

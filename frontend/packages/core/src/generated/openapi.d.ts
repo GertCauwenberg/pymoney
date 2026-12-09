@@ -53,7 +53,16 @@ export interface paths {
         };
         readonly get?: never;
         readonly put?: never;
-        /** Log in */
+        /**
+         * Log in
+         * @description The password check, and the trail it leaves.
+         *
+         *     A wrong password grows the account's backoff and lands on the audit log
+         *     with the resolved client address; a throttle or backoff refusal is logged
+         *     as an alert, so a guessing campaign is visible in the operator's log and
+         *     not just in the counters (see pymoney.api.audit). Never logged: the
+         *     password itself.
+         */
         readonly post: operations["login_auth_login_post"];
         readonly delete?: never;
         readonly options?: never;

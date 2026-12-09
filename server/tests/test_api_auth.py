@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import json
+import logging
+
 import pytest
 from starlette.requests import Request
 
-from pymoney.api.ratelimit import client_address
+from pymoney.api.ratelimit import FailureBackoff, client_address
 from pymoney.api.security import (
     PasswordHash,
     hash_password,
@@ -277,6 +280,7 @@ class TestLogin:
         throttle = api.http.app.state.throttle
         for limiter in (throttle.login_by_account, throttle.login_by_client):
             limiter.now = lambda: monotonic() + 61
+        throttle.backoff.now = lambda: monotonic() + 61
         assert (
             api.http.post(
                 "/auth/login", json={"email": "a@example.invalid", "password": PASSWORD}
@@ -412,6 +416,110 @@ class TestLogin:
                 ).status_code
                 == 429
             )
+
+    def test_consecutive_failures_back_the_guesser_off(self, tmp_path):
+        """AUTH-04: guessing slows the longer it runs. The rate limits are off
+        here so the backoff is what stands in the way: five failures buy the
+        next attempt a wait, every failure doubles it. A right password
+        clears the slate, and the account is never locked."""
+        from time import monotonic
+
+        with fresh_app(
+            tmp_path,
+            auth_rate_login_per_client=0,
+            auth_rate_login_per_account=0,
+            auth_rate_login_global=0,
+            auth_backoff_after=5,
+        ) as api:
+            api.register("victim@example.invalid")
+            api.logout()
+            for _ in range(5):
+                assert (
+                    api.http.post(
+                        "/auth/login",
+                        json={"email": "victim@example.invalid", "password": "wrong"},
+                    ).status_code
+                    == 401
+                )
+            refused = api.http.post(
+                "/auth/login",
+                json={"email": "victim@example.invalid", "password": "wrong"},
+            )
+            assert refused.status_code == 429
+            assert int(refused.headers["Retry-After"]) >= 1
+            # One account's troubles are not another account's.
+            assert (
+                api.http.post(
+                    "/auth/login",
+                    json={"email": "other@example.invalid", "password": "wrong"},
+                ).status_code
+                == 401
+            )
+            # A right password clears the slate.
+            api.http.app.state.throttle.backoff.now = lambda: monotonic() + 121
+            assert (
+                api.http.post(
+                    "/auth/login",
+                    json={"email": "victim@example.invalid", "password": PASSWORD},
+                ).status_code
+                == 200
+            )
+            assert (
+                api.http.post(
+                    "/auth/login",
+                    json={"email": "victim@example.invalid", "password": "wrong"},
+                ).status_code
+                == 401
+            )
+
+    def test_failures_land_on_the_audit_log(self, tmp_path, caplog):
+        """AUTH-04: the campaign must be visible in the operator's log, with
+        the resolved client address and never the password."""
+        with fresh_app(tmp_path) as api:
+            api.register("victim@example.invalid")
+            api.logout()
+            with caplog.at_level(logging.DEBUG, logger="pymoney.security"):
+                api.http.post(
+                    "/auth/login",
+                    json={"email": "victim@example.invalid", "password": "wrong"},
+                )
+                api.http.post(
+                    "/auth/login",
+                    json={"email": "victim@example.invalid", "password": PASSWORD},
+                )
+            events = [
+                json.loads(record.getMessage())
+                for record in caplog.records
+                if record.name == "pymoney.security"
+            ]
+            names = [e["event"] for e in events]
+            assert "login.failed" in names and "login.succeeded" in names
+            failed = events[names.index("login.failed")]
+            assert failed["email"] == "victim@example.invalid"
+            assert failed["known"] is True
+            assert failed["client"]
+            assert not any("password" in key for key in failed)
+
+    def test_a_refusal_is_an_alert_not_just_a_counter(self, api: Client, caplog):
+        with caplog.at_level(logging.DEBUG, logger="pymoney.security"):
+            for n in range(20):
+                api.http.post(
+                    "/auth/login",
+                    json={"email": f"u{n}@example.invalid", "password": "x"},
+                )
+            assert (
+                api.http.post(
+                    "/auth/login", json={"email": "u99@example.invalid", "password": "x"}
+                ).status_code
+                == 429
+            )
+        alerts = [
+            json.loads(record.getMessage())
+            for record in caplog.records
+            if record.name == "pymoney.security" and record.levelno >= logging.WARNING
+        ]
+        assert alerts and alerts[-1]["event"] == "auth.throttled"
+        assert alerts[-1]["retry_after"] >= 1
 
     def test_mail_sending_endpoints_are_throttled_per_address(self, api: Client):
         """Three emails a minute for one address, however it is capitalised."""
@@ -577,6 +685,63 @@ class TestClientAddress:
     def test_an_ipv4_mapped_peer_is_one_bucket_with_the_plain_address(self):
         settings = Settings(client_ip_header=None, trusted_proxies=[])
         assert client_address(self.request("::ffff:192.0.2.1"), settings) == "192.0.2.1"
+
+
+class TestFailureBackoff:
+    """AUTH-04: guessing slows the longer it runs -- and never locks."""
+
+    @staticmethod
+    def backoff(**kw):
+        clock = {"t": 0.0}
+        return FailureBackoff(now=lambda: clock["t"], **kw), clock
+
+    def test_typing_badly_costs_nothing(self):
+        backoff, _ = self.backoff()
+        for _ in range(4):
+            backoff.failed("a@example.invalid")
+        assert backoff.wait("a@example.invalid") == 0.0
+
+    def test_the_wait_doubles_and_is_capped(self):
+        backoff, _ = self.backoff(threshold=5, base=2.0, cap=120.0)
+        for _ in range(5):
+            backoff.failed("a@example.invalid")
+        assert backoff.wait("a@example.invalid") == 2.0
+        backoff.failed("a@example.invalid")
+        assert backoff.wait("a@example.invalid") == 4.0
+        for _ in range(30):
+            backoff.failed("a@example.invalid")
+        assert backoff.wait("a@example.invalid") == 120.0
+
+    def test_the_wait_passes_and_a_quiet_hour_starts_over(self):
+        backoff, clock = self.backoff(threshold=5)
+        for _ in range(6):
+            backoff.failed("a@example.invalid")
+        clock["t"] += 4  # the wait has passed; the count has not
+        assert backoff.wait("a@example.invalid") == 0.0
+        backoff.failed("a@example.invalid")
+        assert backoff.wait("a@example.invalid") > 0
+        clock["t"] += 3601  # an hour of quiet later, it starts over
+        backoff.failed("a@example.invalid")
+        assert backoff.wait("a@example.invalid") == 0.0
+
+    def test_a_right_password_clears_the_slate(self):
+        backoff, _ = self.backoff(threshold=5)
+        for _ in range(5):
+            backoff.failed("a@example.invalid")
+        backoff.succeeded("a@example.invalid")
+        assert backoff.wait("a@example.invalid") == 0.0
+
+    def test_one_accounts_troubles_are_not_anothers(self):
+        backoff, _ = self.backoff(threshold=5)
+        for _ in range(5):
+            backoff.failed("a@example.invalid")
+        assert backoff.wait("b@example.invalid") == 0.0
+
+    def test_it_can_be_turned_off(self):
+        backoff, _ = self.backoff(threshold=0)
+        for _ in range(50):
+            backoff.failed("a@example.invalid")
+        assert backoff.wait("a@example.invalid") == 0.0
 
 
 class TestCredentials:

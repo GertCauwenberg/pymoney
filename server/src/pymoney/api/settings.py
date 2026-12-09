@@ -78,6 +78,14 @@ class Settings(BaseSettings):
     auth_rate_mail_global: int = Field(default=60, ge=0)
     """Register / forgot-password / resend-activation requests per minute the
     server answers at all: each one may send an email. 0 turns the limit off."""
+    auth_backoff_after: int = Field(default=5, ge=0)
+    """Failed logins against one account before the next attempt is made to
+    wait; the wait then doubles per failure up to
+    ``auth_backoff_max_seconds``. The count starts over after a quiet hour or
+    a successful login. 0 turns the backoff off."""
+    auth_backoff_max_seconds: int = Field(default=120, ge=1)
+    """The longest wait between login attempts against one account that is
+    being guessed at. Never a lockout -- just slow."""
     client_ip_header: str | None = None
     """Header a trusted reverse proxy sets with the real client address
     (``X-Forwarded-For``). Unset, the socket's peer is used -- which behind a
