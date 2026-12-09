@@ -3593,6 +3593,7 @@
             "type": "string"
           },
           "password": {
+            "description": "At least 12 characters, and refused if it is on the common-password list, built out of the account's own email address, or a run of one character or a 12345-style sequence (see password_problem).",
             "maxLength": 1024,
             "minLength": 12,
             "title": "Password",
@@ -3841,6 +3842,7 @@
         "additionalProperties": false,
         "properties": {
           "password": {
+            "description": "Held to the same policy as registration. A refused password does not spend the token.",
             "maxLength": 1024,
             "minLength": 12,
             "title": "Password",
@@ -5951,7 +5953,7 @@
     },
     "/auth/register": {
       "post": {
-        "description": "With activation required (the default), the account exists but cannot\nlog in until the emailed link is followed; the answer is 202 and no session.\nOtherwise the session starts at once (201).\n\nRegistering an address that is pending activation does not replace the\npending account -- that would let anyone reset a stranger's password and\ndisplay name before they have followed their link -- it sends the\nactivation link again, to the same 202. Choose the password on activation\nday; if it is forgotten in between, activate first and reset it after.",
+        "description": "With activation required (the default), the account exists but cannot\nlog in until the emailed link is followed; the answer is 202 and no session.\nOtherwise the session starts at once (201).\n\nThe answer is the same 202 whether the address is new, pending activation\nor long since registered -- which of the three it is goes to the mailbox,\nnot to the caller (see the module docstring).\n\nRegistering an address that is pending activation does not replace the\npending account -- that would let anyone reset a stranger's password and\ndisplay name before they have followed their link -- it sends the\nactivation link again, to the same 202. Choose the password on activation\nday; if it is forgotten in between, activate first and reset it after.",
         "operationId": "register_auth_register_post",
         "requestBody": {
           "content": {
@@ -6069,7 +6071,7 @@
     },
     "/auth/reset-password": {
       "post": {
-        "description": "Every existing session of the account is ended: whoever had the old\npassword is logged out everywhere. The caller gets a fresh one.",
+        "description": "Every existing session of the account is ended: whoever had the old\npassword is logged out everywhere. The caller gets a fresh one.\n\nThe password is checked against the policy before the link is spent: a\nrefused password is a 422 and the link still works, so nobody loses their\nonly reset link to a typo in the rules.",
         "operationId": "reset_password_auth_reset_password_post",
         "requestBody": {
           "content": {

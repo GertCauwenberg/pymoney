@@ -225,13 +225,87 @@ class TestActivation:
             ).status_code
             == 200
         )
-        # Once activated, the address is taken.
+        # Once activated, the address is taken -- but the caller cannot tell:
+        # the same 202 as for a free address, and the owner gets the note.
+        taken = client.http.post(
+            "/auth/register",
+            json={"email": "new@example.invalid", "password": "an-impostors-password"},
+        )
+        assert taken.status_code == 202
+        assert taken.json() == {"status": "pending", "email": "new@example.invalid"}
+        assert mailer.sent[-1].subject == "This address already has a PyMoney account"
+
+    def test_a_taken_address_is_not_revealed_by_registering(self, strict):
+        """AUTH-05: registration is an oracle no more. The answer is the same
+        202 and the same body whether the address is free or taken; which it
+        is goes to the mailbox and nowhere else, and the account itself is
+        untouched -- the impostor's password is not set."""
+        client, mailer = strict
+        first = client.http.post(
+            "/auth/register",
+            json={
+                "email": "taken@example.invalid",
+                "password": PASSWORD,
+                "display_name": "The Owner",
+            },
+        )
+        client.http.post("/auth/activate", json={"token": token_in(mailer.sent[-1])})
+        before = len(mailer.sent)
+        second = client.http.post(
+            "/auth/register",
+            json={
+                "email": "taken@example.invalid",
+                "password": "an-impostors-password",
+                "display_name": "Impostor",
+            },
+        )
+        assert first.status_code == second.status_code == 202
+        assert first.json() == second.json()
+        # The owner is told; the caller is told nothing.
+        assert [m.to for m in mailer.sent[before:]] == ["taken@example.invalid"]
+        assert mailer.sent[before].subject == "This address already has a PyMoney account"
+        # And nothing about the account changed.
         assert (
             client.http.post(
-                "/auth/register",
-                json={"email": "new@example.invalid", "password": PASSWORD},
+                "/auth/login",
+                json={
+                    "email": "taken@example.invalid",
+                    "password": "an-impostors-password",
+                },
             ).status_code
-            == 409
+            == 401
+        )
+        assert (
+            client.http.post(
+                "/auth/login",
+                json={"email": "taken@example.invalid", "password": PASSWORD},
+            ).status_code
+            == 200
+        )
+
+    def test_registration_refuses_a_guessable_password(self, strict):
+        """AUTH-06: the policy runs before anything is created or sent."""
+        client, mailer = strict
+        before = len(mailer.sent)
+        weak = [
+            ("u0@example.invalid", "password1234"),
+            ("u1@example.invalid", "aaaaaaaaaaaa"),
+            ("u2@example.invalid", "abcdefghijkl"),
+            ("rumpelstiltskin@example.invalid", "rumpelstiltskin-1234"),
+        ]
+        for email, password in weak:
+            response = client.http.post(
+                "/auth/register", json={"email": email, "password": password}
+            )
+            assert response.status_code == 422, (email, password)
+            assert response.json()["detail"]
+        assert len(mailer.sent) == before
+        # No account was left behind by any of the refusals.
+        assert (
+            client.http.post(
+                "/auth/login", json={"email": "u0@example.invalid", "password": "x"}
+            ).status_code
+            == 401
         )
 
 
@@ -274,15 +348,20 @@ class TestRegistrationRace:
 
         monkeypatch.setattr(auth_mod, "write_transaction", racing)
 
-    def test_a_lost_race_against_an_activated_row_is_409(self, strict, monkeypatch):
-        client, _mailer = strict
+    def test_a_lost_race_against_an_activated_row_is_the_same_202(
+        self, strict, monkeypatch
+    ):
+        client, mailer = strict
         self._wedge(monkeypatch, activated=True)
         response = client.http.post(
             "/auth/register",
             json={"email": "Rival@example.invalid", "password": PASSWORD},
         )
-        assert response.status_code == 409
-        assert "already registered" in response.json()["detail"]
+        assert response.status_code == 202
+        assert response.json() == {"status": "pending", "email": "Rival@example.invalid"}
+        # The same answer as without a race: the owner gets the note.
+        assert [m.to for m in mailer.sent] == ["rival@example.invalid"]
+        assert mailer.sent[-1].subject == "This address already has a PyMoney account"
 
     def test_a_lost_race_against_a_pending_row_resends_the_link_202(
         self, strict, monkeypatch
@@ -373,6 +452,24 @@ class TestForgottenPassword:
                 "/auth/reset-password", json={"token": "x" * 20, "password": "short"}
             ).status_code
             == 422
+        )
+
+    def test_a_refused_password_does_not_burn_the_reset_link(self, user: Client):
+        """The policy runs before the single-use token is spent: a guessable
+        password is a 422 and the link in the mailbox still works."""
+        mailer = user.http.app.state.mailer
+        user.http.post("/auth/forgot-password", json={"email": user.email})
+        token = token_in(mailer.sent[-1])
+        refused = user.http.post(
+            "/auth/reset-password", json={"token": token, "password": "password1234"}
+        )
+        assert refused.status_code == 422
+        assert (
+            user.http.post(
+                "/auth/reset-password",
+                json={"token": token, "password": "a brand new password"},
+            ).status_code
+            == 200
         )
 
 

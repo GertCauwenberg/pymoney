@@ -18,6 +18,7 @@ import hmac
 import secrets
 import uuid
 from dataclasses import dataclass
+from itertools import pairwise
 
 __all__ = [
     "SCRYPT_PARAMS",
@@ -27,6 +28,7 @@ __all__ = [
     "idempotency_key_to_uuid",
     "new_csrf_token",
     "new_session_token",
+    "password_problem",
     "verify_password",
 ]
 
@@ -99,6 +101,94 @@ def verify_password(password: str, stored: PasswordHash | None) -> bool:
     except (ValueError, TypeError):
         return False
     return record is not _DECOY and hmac.compare_digest(candidate, record.digest)
+
+
+# -- what a new password must look like -------------------------------------------------
+_EDGE = "0123456789 \t!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
+_LEET = str.maketrans(
+    {
+        "@": "a",
+        "4": "a",
+        "$": "s",
+        "5": "s",
+        "0": "o",
+        "1": "l",
+        "3": "e",
+        "!": "i",
+        "7": "t",
+    }
+)
+
+_WEAK_WORDS = """
+    access account admin administrator angel arsenal backup barca barcelona
+    baseball basketball batman butterfly changeme changemechangeme chocolate
+    computer corvette database default demo diamond dragon example ferrari
+    firewall flower football freedom guest harley hello hunter
+    iloveyou iloveyouiloveyou internet juventus killer letmein letmeinletmein
+    liberty linux login manager master masterkey mercedes microsoft midnight
+    minecraft monkey money mustang netaccess nothing oracle pass password
+    passwordpassword porsche princess protect pymoney pymoneypymoney qwerty
+    qwertyqwerty qwertyuiop realmadrid root ranger secret secretsecret server
+    service shadow startrek starwars sunshine system temp temporary
+    test testing testtest toor trustno trustnoone welcome whatever windows
+    zxcvbn zxcvbnm
+    """
+_WEAK_PASSWORDS = frozenset(_WEAK_WORDS.split())
+"""The passwords every guessing list opens with, plus the names of things
+(PyMoney, its vendor's products, football clubs) that a user's first guess
+turns to. Long ones are no safer than short ones once the list exists."""
+
+
+def password_problem(password: str, *, email: str | None = None) -> str | None:
+    """None when the password may be set; otherwise one sentence saying why not.
+
+    This is the cheap half of a breach-corpus check, with no network to ask
+    (Have I Been Pwned's k-anonymity API would be the full half): twelve
+    characters or more, not one of the :data:`_WEAK_PASSWORDS` even after the
+    usual mutations (case, trailing digits and punctuation, ``p@ssw0rd``
+    spelling), not built out of the account's own email address, and not a
+    run of one character or a ``12345``-style sequence.
+
+    A password that survives this is not strong by itself -- the throttles
+    and the emailed single-use links are what really stop guessing -- but it
+    is not the first thousand candidates of a dictionary attack either.
+    """
+    if len(password) < 12:
+        return "passwords must be at least 12 characters"
+    folded = password.casefold()
+    if email is not None:
+        address = email.strip().casefold()
+        local = address.split("@", 1)[0]
+        if (len(local) >= 3 and local in folded) or address in folded:
+            return "the password must not contain your email address"
+    stem = folded.strip(_EDGE)
+    if stem in _WEAK_PASSWORDS or stem.translate(_LEET) in _WEAK_PASSWORDS:
+        return "that password is on every guessing list; choose another"
+    if _has_repeated_run(folded):
+        return "the password must not repeat one character four times in a row"
+    if _has_sequence(folded):
+        return "the password must not contain a 12345- or abcde-style run"
+    return None
+
+
+def _has_repeated_run(password: str) -> bool:
+    """Four of the same character in a row."""
+    run = 1
+    for previous, current in pairwise(password):
+        run = run + 1 if current == previous else 1
+        if run >= 4:
+            return True
+    return False
+
+
+def _has_sequence(password: str) -> bool:
+    """Five characters in a row straight out of the keyboard's alphabet."""
+    for start in range(len(password) - 4):
+        window = password[start : start + 5]
+        steps = {ord(after) - ord(before) for before, after in pairwise(window)}
+        if steps in ({1}, {-1}):
+            return True
+    return False
 
 
 def new_session_token() -> str:

@@ -1423,7 +1423,15 @@ class QuoteRunOut(Out):
 # ==========================================================================
 class RegisterIn(In):
     email: str = Field(min_length=3, max_length=255)
-    password: str = Field(min_length=12, max_length=1024)
+    password: str = Field(
+        min_length=12,
+        max_length=1024,
+        description=(
+            "At least 12 characters, and refused if it is on the common-password "
+            "list, built out of the account's own email address, or a run of one "
+            "character or a 12345-style sequence (see password_problem)."
+        ),
+    )
     display_name: str = ""
     locale: Literal["en", "nl"] = Field(
         default="en", description="Language for the account and its emails."
@@ -1445,7 +1453,12 @@ class ActivateIn(In):
 
 class ResetPasswordIn(In):
     token: str = Field(min_length=8, max_length=256)
-    password: str = Field(min_length=12, max_length=1024)
+    password: str = Field(
+        min_length=12,
+        max_length=1024,
+        description="Held to the same policy as registration. A refused password "
+        "does not spend the token.",
+    )
 
 
 class DeleteMeIn(In):

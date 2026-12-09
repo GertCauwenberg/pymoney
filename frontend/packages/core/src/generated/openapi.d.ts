@@ -126,6 +126,10 @@ export interface paths {
          *     log in until the emailed link is followed; the answer is 202 and no session.
          *     Otherwise the session starts at once (201).
          *
+         *     The answer is the same 202 whether the address is new, pending activation
+         *     or long since registered -- which of the three it is goes to the mailbox,
+         *     not to the caller (see the module docstring).
+         *
          *     Registering an address that is pending activation does not replace the
          *     pending account -- that would let anyone reset a stranger's password and
          *     display name before they have followed their link -- it sends the
@@ -172,6 +176,10 @@ export interface paths {
          * Set a new password with the emailed token
          * @description Every existing session of the account is ended: whoever had the old
          *     password is logged out everywhere. The caller gets a fresh one.
+         *
+         *     The password is checked against the policy before the link is spent: a
+         *     refused password is a 422 and the link still works, so nobody loses their
+         *     only reset link to a typo in the rules.
          */
         readonly post: operations["reset_password_auth_reset_password_post"];
         readonly delete?: never;
@@ -2931,7 +2939,10 @@ export interface components {
              * @enum {string}
              */
             readonly locale: "en" | "nl";
-            /** Password */
+            /**
+             * Password
+             * @description At least 12 characters, and refused if it is on the common-password list, built out of the account's own email address, or a run of one character or a 12345-style sequence (see password_problem).
+             */
             readonly password: string;
         };
         /** RegisterPage */
@@ -3033,7 +3044,10 @@ export interface components {
         };
         /** ResetPasswordIn */
         readonly ResetPasswordIn: {
-            /** Password */
+            /**
+             * Password
+             * @description Held to the same policy as registration. A refused password does not spend the token.
+             */
             readonly password: string;
             /** Token */
             readonly token: string;

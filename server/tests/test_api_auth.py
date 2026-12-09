@@ -12,6 +12,7 @@ from pymoney.api.security import (
     hash_token,
     idempotency_key_to_uuid,
     new_session_token,
+    password_problem,
     verify_password,
 )
 from pymoney.api.settings import Settings
@@ -78,6 +79,58 @@ class TestPasswordHashing:
         assert not verify_password(PASSWORD, broken)
 
 
+class TestPasswordPolicy:
+    """AUTH-06: twelve characters is the floor, not the policy."""
+
+    def test_long_and_unusual_is_accepted(self):
+        assert password_problem("correct horse battery staple") is None
+        assert password_problem("an entirely new password") is None  # e2e's literal
+        assert password_problem("a brand new password") is None  # the suites' literal
+
+    def test_twelve_characters_or_more(self):
+        problem = password_problem("elevenchars")
+        assert problem is not None and "12" in problem
+
+    def test_a_common_password_is_refused_even_mutated(self):
+        for candidate in (
+            "password1234",
+            "P@ssw0rd123!!",
+            "qwertyuiop12",
+            "letmeinletmein",
+            "Starwars2026!!",
+            "pymoneypymoney1",
+        ):
+            assert password_problem(candidate) is not None, candidate
+
+    def test_the_password_is_not_the_email_address(self):
+        problem = password_problem(
+            "rumpelstiltskin-1234", email="Rumpelstiltskin@example.invalid"
+        )
+        assert problem is not None and "email" in problem
+        # A local part too short to mean anything is not a secret to keep out.
+        assert (
+            password_problem("a fine passphrase for oneself", email="ab@example.invalid")
+            is None
+        )
+
+    def test_runs_are_refused(self):
+        for candidate in (
+            "aaaaaaaaaaaa",
+            "aaaabbbbcccc",
+            "abcdefghijkl",
+            "123456789012",
+            "zyxwvutsrqpon",
+        ):
+            assert password_problem(candidate) is not None, candidate
+
+    def test_the_check_is_only_about_the_password(self):
+        """No account state is consulted, so it is not an oracle: the same
+        password gets the same answer whoever asks."""
+        assert password_problem("password1234") == password_problem(
+            "password1234", email="anyone@example.invalid"
+        )
+
+
 class TestTokens:
     def test_session_tokens_are_unguessable_and_unique(self):
         tokens = {new_session_token() for _ in range(200)}
@@ -125,6 +178,9 @@ class TestRegistration:
         assert "SameSite=lax" in header or "samesite=lax" in header.lower()
 
     def test_duplicate_email(self, api: Client):
+        """409 is the activation-off contract: registering is logging in here,
+        and a session either exists or it does not. With activation on the
+        answer is uniform (see test_api_identity); this suite runs without."""
         api.register("dup@example.invalid")
         response = api.http.post(
             "/auth/register",

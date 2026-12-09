@@ -6,15 +6,21 @@ everything downstream depends on :class:`~pymoney.api.deps.Actor`, whose
 ``subject`` is the only thing grants are keyed on. An OIDC deployment replaces
 this module and leaves the rest untouched.
 
-Three rules about what the responses reveal, because an authentication
+Four rules about what the responses reveal, because an authentication
 endpoint is also an oracle:
 
-* ``/forgot-password`` and ``/resend-activation`` answer 202 whether or not the
-  address is registered. The email is the only channel that confirms anything.
+* ``/register``, ``/forgot-password`` and ``/resend-activation`` answer 202
+  and a promise of an email whether or not the address is registered. The
+  email is the only channel that confirms anything. (With
+  ``require_activation`` off, registering is logging in, and a session either
+  exists or it does not -- there the distinction is visible by necessity, and
+  the 409 says so.)
 * A wrong password and an unknown address are the same 401.
 * A correct password on a not-yet-activated account is a 403 that says so:
   the caller has proven they own the account, so telling them why it does not
   work yet reveals nothing.
+* A new password is refused before the single-use link that carries it is
+  spent: a bad password must not burn the only reset link in the mailbox.
 """
 
 from __future__ import annotations
@@ -51,6 +57,7 @@ from ..security import (
     hash_token,
     new_csrf_token,
     new_session_token,
+    password_problem,
     verify_password,
 )
 from ..settings import Settings
@@ -169,6 +176,29 @@ def _issue_token(engine: Engine, user_id: UUID, kind: str, hours: int) -> str:
     return token
 
 
+def _token_user(engine: Engine, token: str, kind: str):
+    """The user a live token belongs to, without spending the token.
+
+    The new password is checked against the policy before the single-use
+    token is consumed: someone who typed a weak password must get a 422 and
+    keep the link in their mailbox, not a spent link and a 410.
+    """
+    with engine.connect() as conn:
+        row = conn.execute(
+            select(identity.user_tokens.c.user_id, identity.user_tokens.c.expires_at)
+            .where(
+                identity.user_tokens.c.token_hash == hash_token(token),
+                identity.user_tokens.c.kind == kind,
+            )
+            .where(identity.user_tokens.c.used_at.is_(None))
+        ).one_or_none()
+        if row is None or row.expires_at <= _now():
+            return None
+        return conn.execute(
+            select(identity.users).where(identity.users.c.id == row.user_id)
+        ).one_or_none()
+
+
 def _consume_token(engine: Engine, token: str, kind: str):
     """The user a live token belongs to, marking the token used; None if no such token."""
     now = _now()
@@ -248,6 +278,37 @@ def _send_reset(
     )
 
 
+def _send_already_registered(
+    mailer: Mailer, settings: Settings, email: str, locale: str
+) -> None:
+    """To the mailbox -- never to the caller -- when a registration attempt
+    arrives for an address that already has an account.
+
+    What the caller may learn is nothing (see the module docstring); what the
+    owner may learn is that someone is probing, and what to do if that was
+    actually them. No link and no token: the password-reset flow is the one
+    that mints those.
+    """
+    t = lambda key, **p: translate(key, locale, **p)  # noqa: E731
+    mailer.send(
+        Message(
+            to=email,
+            subject=t("This address already has a PyMoney account"),
+            body=(
+                t(
+                    "Someone -- we hope you -- tried to register this address with PyMoney, but it already has an account."
+                )
+                + "\n\n"
+                + t(
+                    "If that was you: log in, or ask for a new password from the login page."
+                )
+                + "\n\n"
+                + t("If that was not you, do nothing; nothing has changed.")
+            ),
+        )
+    )
+
+
 # -- registration and activation ------------------------------------------------------
 @router.post(
     "/register",
@@ -275,6 +336,10 @@ def register(
     log in until the emailed link is followed; the answer is 202 and no session.
     Otherwise the session starts at once (201).
 
+    The answer is the same 202 whether the address is new, pending activation
+    or long since registered -- which of the three it is goes to the mailbox,
+    not to the caller (see the module docstring).
+
     Registering an address that is pending activation does not replace the
     pending account -- that would let anyone reset a stranger's password and
     display name before they have followed their link -- it sends the
@@ -292,6 +357,9 @@ def register(
             detail="that does not look like an email address",
         )
     throttle.check(request, settings, login=False, who=email)
+    problem = password_problem(body.password, email=email)
+    if problem:
+        raise HTTPException(status_code=UNPROCESSABLE, detail=problem)
     key = email.casefold()
     now = _now()
     stored = hash_password(body.password)
@@ -309,25 +377,35 @@ def register(
                 ).where(identity.users.c.email_key == key)
             ).one_or_none()
 
-    def resend_to_pending(existing: Any) -> PendingOut:
-        # Pending: the row, its password and its name stay as whoever
-        # registered first chose them; only the link is renewed. Proving
-        # ownership of the mailbox is what activation is for.
-        _send_activation(
-            mailer,
-            settings,
-            existing.email,
-            _issue_token(engine, existing.id, "activate", settings.activation_hours),
-            existing.locale,
-        )
+    def answer_existing(existing: Any) -> PendingOut:
+        """The same 202 whether the address is new, pending or long since
+        registered; only the mailbox is told which it was.
+
+        Without activation there is no mailbox step to hide behind --
+        registering is logging in, and a session either exists or it does
+        not -- so there the caller is told (see the module docstring).
+        """
+        if not settings.require_activation:
+            raise _already_registered()
+        if existing.activated_at is None:
+            # Pending: the row, its password and its name stay as whoever
+            # registered first chose them; only the link is renewed. Proving
+            # ownership of the mailbox is what activation is for.
+            _send_activation(
+                mailer,
+                settings,
+                existing.email,
+                _issue_token(engine, existing.id, "activate", settings.activation_hours),
+                existing.locale,
+            )
+        else:
+            _send_already_registered(mailer, settings, existing.email, existing.locale)
         response.status_code = status.HTTP_202_ACCEPTED
         return PendingOut(email=email)
 
     existing = look_up_existing()
     if existing is not None:
-        if existing.activated_at is not None or not settings.require_activation:
-            raise _already_registered()
-        return resend_to_pending(existing)
+        return answer_existing(existing)
 
     try:
         with write_transaction(engine) as conn:
@@ -351,13 +429,14 @@ def register(
         # Another registration for this address committed between the check
         # above and this insert (the unique index on email_key caught it).
         # Answer exactly as if that row had been the one we first saw, so a
-        # race is a 409 or a 202, never a 500.
+        # race is the same 202, never a 500. A row that vanished again in
+        # between -- only the purge of week-old pending accounts does that --
+        # still gets the 409: nobody can steer themselves into that corner,
+        # so it is no oracle.
         existing = look_up_existing()
-        if existing is None or (
-            existing.activated_at is not None or not settings.require_activation
-        ):
+        if existing is None:
             raise _already_registered() from None
-        return resend_to_pending(existing)
+        return answer_existing(existing)
 
     if settings.require_activation:
         token = _issue_token(engine, user_id, "activate", settings.activation_hours)
@@ -625,13 +704,24 @@ def reset_password(
     settings: Annotated[Settings, Depends(get_settings_dep)],
 ) -> SessionOut:
     """Every existing session of the account is ended: whoever had the old
-    password is logged out everywhere. The caller gets a fresh one."""
+    password is logged out everywhere. The caller gets a fresh one.
+
+    The password is checked against the policy before the link is spent: a
+    refused password is a 422 and the link still works, so nobody loses their
+    only reset link to a typo in the rules."""
+    link_is_gone = HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="this reset link is invalid, expired or already used; ask for a new one",
+    )
+    user = _token_user(engine, body.token, "reset")
+    if user is None:
+        raise link_is_gone
+    problem = password_problem(body.password, email=user.email)
+    if problem:
+        raise HTTPException(status_code=UNPROCESSABLE, detail=problem)
     user = _consume_token(engine, body.token, "reset")
     if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_410_GONE,
-            detail="this reset link is invalid, expired or already used; ask for a new one",
-        )
+        raise link_is_gone
     stored = hash_password(body.password)
     with write_transaction(engine) as conn:
         conn.execute(
