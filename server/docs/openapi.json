@@ -5606,7 +5606,7 @@
             "description": "The request was understood and breaks a rule: an unbalanced transaction, a float where an exact value was required, a missing price."
           },
           "429": {
-            "description": "Too many attempts from this client or against this address; `Retry-After` says when to try again."
+            "description": "Too many attempts from this client, against this address, or in total; `Retry-After` says when to try again."
           }
         },
         "summary": "Email a password-reset link",
@@ -5655,7 +5655,7 @@
             "description": "The request was understood and breaks a rule: an unbalanced transaction, a float where an exact value was required, a missing price."
           },
           "429": {
-            "description": "Too many attempts from this client or against this address; `Retry-After` says when to try again."
+            "description": "Too many attempts from this client, against this address, or in total; `Retry-After` says when to try again."
           }
         },
         "summary": "Log in",
@@ -6008,7 +6008,7 @@
             "description": "The request was understood and breaks a rule: an unbalanced transaction, a float where an exact value was required, a missing price."
           },
           "429": {
-            "description": "Too many attempts from this client or against this address; `Retry-After` says when to try again."
+            "description": "Too many attempts from this client, against this address, or in total; `Retry-After` says when to try again."
           }
         },
         "summary": "Create an account",
@@ -6058,7 +6058,7 @@
             "description": "The request was understood and breaks a rule: an unbalanced transaction, a float where an exact value was required, a missing price."
           },
           "429": {
-            "description": "Too many attempts from this client or against this address; `Retry-After` says when to try again."
+            "description": "Too many attempts from this client, against this address, or in total; `Retry-After` says when to try again."
           }
         },
         "summary": "Send the activation link again",

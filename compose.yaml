@@ -93,6 +93,13 @@ services:
       PYMONEY_COOKIE_SECURE: ${PYMONEY_COOKIE_SECURE:-true}
       PYMONEY_ALLOW_REGISTRATION: ${PYMONEY_ALLOW_REGISTRATION:-false}
       PYMONEY_CORS_ORIGINS: ${PYMONEY_CORS_ORIGINS:-[]}
+      # Client addresses for the rate limiter. The dev API is reached through
+      # a proxy on this machine (Vite, nginx), which appends the peer it
+      # served to X-Forwarded-For; only these peers' entries are believed, so
+      # a client cannot pick its own rate-limit bucket. Behind a proxy on the
+      # compose network, list the network (e.g. ["172.16.0.0/12"]).
+      PYMONEY_CLIENT_IP_HEADER: ${PYMONEY_CLIENT_IP_HEADER:-X-Forwarded-For}
+      PYMONEY_TRUSTED_PROXIES: ${PYMONEY_TRUSTED_PROXIES:-["127.0.0.1","::1"]}
       # Quote fetching: how often (minutes; 0 turns the scheduler off) and any
       # extra providers as module:Class references.
       PYMONEY_QUOTE_INTERVAL_MINUTES: ${PYMONEY_QUOTE_INTERVAL_MINUTES:-360}

@@ -8,7 +8,7 @@ app logs it at startup rather than letting someone discover it later.
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 __all__ = ["Settings", "get_settings"]
@@ -71,10 +71,24 @@ class Settings(BaseSettings):
     client address: each one may send an email."""
     auth_rate_mail_per_address: int = Field(default=3, ge=0)
     """Emails per minute that may be triggered for one address, from anywhere."""
+    auth_rate_login_global: int = Field(default=200, ge=0)
+    """Login attempts per minute the server answers at all, from everyone
+    together: the safety net under the per-client and per-account limits, for a
+    guessing campaign spread over many addresses. 0 turns the limit off."""
+    auth_rate_mail_global: int = Field(default=60, ge=0)
+    """Register / forgot-password / resend-activation requests per minute the
+    server answers at all: each one may send an email. 0 turns the limit off."""
     client_ip_header: str | None = None
     """Header a trusted reverse proxy sets with the real client address
     (``X-Forwarded-For``). Unset, the socket's peer is used -- which behind a
-    proxy is the proxy, so every user would share one rate-limit bucket."""
+    proxy is the proxy, so every user would share one rate-limit bucket. Read
+    only from the peers in ``trusted_proxies``: a client can write the header
+    too and must not get to pick its own bucket."""
+    trusted_proxies: list[str] = Field(default_factory=list)
+    """Peer addresses (IPs or CIDR networks) allowed to set
+    ``client_ip_header``: the reverse proxies in front of this server. Empty,
+    the header is ignored and the socket's peer is always used. Only list
+    proxies of your own; everything behind a listed peer is believed."""
 
     cors_origins: list[str] = Field(default_factory=list)
     """Exact origins allowed to send credentialed requests. Never "*"."""
@@ -118,6 +132,20 @@ class Settings(BaseSettings):
     quote_plugins: list[str] = Field(default_factory=list)
     """Extra quote providers as `module:Class` references (see pymoney.quotes.registry)."""
 
+    @field_validator("trusted_proxies")
+    @classmethod
+    def _trusted_proxies_are_addresses(cls, entries: list[str]) -> list[str]:
+        import ipaddress
+
+        for entry in entries:
+            try:
+                ipaddress.ip_network(entry, strict=False)
+            except ValueError as problem:
+                raise ValueError(
+                    f"{entry!r} is not an IP address or CIDR network"
+                ) from problem
+        return entries
+
     def production_warnings(self) -> list[str]:
         """Settings that are fine locally and wrong in production."""
         problems = []
@@ -146,6 +174,18 @@ class Settings(BaseSettings):
             problems.append(
                 "PYMONEY_MAIL_BACKEND is console: activation and reset links go to the "
                 "server log, not to the user"
+            )
+        if self.client_ip_header and not self.trusted_proxies:
+            problems.append(
+                "PYMONEY_CLIENT_IP_HEADER is set but PYMONEY_TRUSTED_PROXIES is "
+                "empty: the header is ignored and every client behind the proxy "
+                "shares one rate-limit bucket"
+            )
+        if self.trusted_proxies and not self.client_ip_header:
+            problems.append(
+                "PYMONEY_TRUSTED_PROXIES is set but PYMONEY_CLIENT_IP_HEADER is "
+                "not: the proxies' client addresses are not read and every "
+                "client behind them shares one rate-limit bucket"
             )
         from pathlib import Path
 

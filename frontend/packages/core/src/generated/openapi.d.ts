@@ -3801,7 +3801,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Too many attempts from this client or against this address; `Retry-After` says when to try again. */
+            /** @description Too many attempts from this client, against this address, or in total; `Retry-After` says when to try again. */
             readonly 429: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -3867,7 +3867,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Too many attempts from this client or against this address; `Retry-After` says when to try again. */
+            /** @description Too many attempts from this client, against this address, or in total; `Retry-After` says when to try again. */
             readonly 429: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4178,7 +4178,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Too many attempts from this client or against this address; `Retry-After` says when to try again. */
+            /** @description Too many attempts from this client, against this address, or in total; `Retry-After` says when to try again. */
             readonly 429: {
                 headers: {
                     readonly [name: string]: unknown;
@@ -4244,7 +4244,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Too many attempts from this client or against this address; `Retry-After` says when to try again. */
+            /** @description Too many attempts from this client, against this address, or in total; `Retry-After` says when to try again. */
             readonly 429: {
                 headers: {
                     readonly [name: string]: unknown;

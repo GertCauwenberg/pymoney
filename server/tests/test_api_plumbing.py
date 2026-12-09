@@ -6,6 +6,7 @@ import threading
 import types
 
 import pytest
+from pydantic import ValidationError
 
 from pymoney.api import Settings, create_app
 from pymoney.api.registry import BookRegistry
@@ -150,6 +151,18 @@ class TestSettings:
         ).production_warnings()
         assert any("REQUIRE_ACTIVATION" in w for w in warnings)
         assert any("MAIL_BACKEND" in w for w in warnings)
+
+    def test_the_proxy_header_and_trusted_proxies_warn_about_each_other(self):
+        """Half a proxy configuration silently degrades to one shared bucket
+        for the whole household; say so at startup instead."""
+        only_header = Settings(client_ip_header="X-Forwarded-For", trusted_proxies=[])
+        assert any("TRUSTED_PROXIES" in w for w in only_header.production_warnings())
+        only_proxies = Settings(client_ip_header=None, trusted_proxies=["192.0.2.0/24"])
+        assert any("CLIENT_IP_HEADER" in w for w in only_proxies.production_warnings())
+
+    def test_a_trusted_proxy_must_be_an_address_or_a_network(self):
+        with pytest.raises(ValidationError):
+            Settings(trusted_proxies=["the-proxy-next-door"])
 
     def test_the_env_prefix(self, monkeypatch):
         monkeypatch.setenv("PYMONEY_COOKIE_NAME", "custom")

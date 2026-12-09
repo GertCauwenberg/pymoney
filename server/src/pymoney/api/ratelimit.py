@@ -9,12 +9,15 @@ None of that needs to be fast, so none of it may be unlimited.
 The limiter is a sliding window per key, in process memory. That is the right
 size for this server: it runs as a single worker (see the README on one writer
 per book), so there is no second process to share a counter with, and a
-restart forgetting the counters costs an attacker nothing worth having. Two
+restart forgetting the counters costs an attacker nothing worth having. Three
 keys are checked for every attempt:
 
 * the **client address**, so one machine cannot hammer many accounts;
 * the **address in the request** (an email, casefolded), so many machines
-  cannot hammer one account, and nobody can flood one mailbox.
+  cannot hammer one account, and nobody can flood one mailbox;
+* a **server-wide** counter per kind of attempt, so a campaign that rotates
+  both of the keys above -- a botnet, or a forged header -- still cannot run
+  without bound.
 
 A refused request is a 429 with ``Retry-After``. The limits are settings
 (``PYMONEY_AUTH_RATE_*``); zero turns a limit off, for a test that needs to log
@@ -22,17 +25,24 @@ in five hundred times.
 
 Behind a reverse proxy every client shares the proxy's address, which would
 throttle the whole household as one user. ``PYMONEY_CLIENT_IP_HEADER`` names
-the header the proxy sets (``X-Forwarded-For``); it is trusted only when set,
-because a client can write that header too and must not be allowed to pick its
-own bucket.
+the header the proxy sets (``X-Forwarded-For``) and ``PYMONEY_TRUSTED_PROXIES``
+names the proxies allowed to set it. The header is believed only when the
+socket's peer is one of those proxies, and then only from the right-hand end:
+every proxy appends the address of the peer it served, so the rightmost
+entries were written by the proxies and everything further left arrived in
+the request -- a client can write that header too, and taking its leftmost
+entry would let a client pick its own bucket and change it on every request
+to escape the limit entirely.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import threading
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import cache
 from math import ceil
 from time import monotonic
 from typing import Annotated, Any
@@ -49,11 +59,14 @@ __all__ = [
     "get_throttle",
 ]
 
+_GLOBAL_KEY = "all"
+"""The one key of the server-wide limiters: there is nobody to distinguish."""
+
 THROTTLED_RESPONSE: dict[int | str, dict[str, Any]] = {
     429: {
         "description": (
-            "Too many attempts from this client or against this address; "
-            "`Retry-After` says when to try again."
+            "Too many attempts from this client, against this address, or in "
+            "total; `Retry-After` says when to try again."
         )
     },
 }
@@ -118,15 +131,17 @@ class AuthThrottle:
         self.login_by_account = RateLimiter(
             settings.auth_rate_login_per_account, minute, now
         )
+        self.login_everywhere = RateLimiter(settings.auth_rate_login_global, minute, now)
         self.mail_by_client = RateLimiter(settings.auth_rate_mail_per_client, minute, now)
         self.mail_by_address = RateLimiter(
             settings.auth_rate_mail_per_address, minute, now
         )
+        self.mail_everywhere = RateLimiter(settings.auth_rate_mail_global, minute, now)
 
     def check(
         self, request: Request, settings: Settings, *, login: bool, who: str
     ) -> None:
-        """Refuse with 429 if either bucket is full; otherwise count the attempt.
+        """Refuse with 429 if any bucket is full; otherwise count the attempt.
 
         Counted *before* the work, not after a failure: the cost we are
         protecting -- a password hash, an email -- is paid whether or not the
@@ -134,9 +149,14 @@ class AuthThrottle:
         """
         by_client = self.login_by_client if login else self.mail_by_client
         by_subject = self.login_by_account if login else self.mail_by_address
+        everywhere = self.login_everywhere if login else self.mail_everywhere
         client = client_address(request, settings)
         subject = who.strip().casefold()
-        wait = max(by_client.retry_after(client), by_subject.retry_after(subject))
+        wait = max(
+            by_client.retry_after(client),
+            by_subject.retry_after(subject),
+            everywhere.retry_after(_GLOBAL_KEY),
+        )
         if wait > 0:
             seconds = max(1, ceil(wait))
             raise HTTPException(
@@ -146,25 +166,89 @@ class AuthThrottle:
             )
         by_client.hit(client)
         by_subject.hit(subject)
+        everywhere.hit(_GLOBAL_KEY)
 
 
 def client_address(request: Request, settings: Settings) -> str:
     """Who is asking, as far as we can tell.
 
-    The socket's peer address, unless ``client_ip_header`` is configured, in
-    which case the first address in that header -- the one the proxy received
-    the connection from, by the X-Forwarded-For convention.
+    The socket's peer address -- unless that peer is one of the
+    ``trusted_proxies`` and ``client_ip_header`` names a header it set. The
+    proxies write that header by appending the address of the peer they
+    served, one entry per hop, so walking the chain from the right past the
+    trusted hops finds the address the outermost proxy saw. Everything further
+    left arrived in the request and is the client's to choose, so it is never
+    believed: a client that writes the header itself must not get to pick its
+    own bucket.
     """
+    peer = _address(request.client.host if request.client else "unknown")
     header = settings.client_ip_header
-    if header:
-        forwarded = request.headers.get(header)
-        if forwarded:
-            return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    if not header or not _is_trusted(peer, settings.trusted_proxies):
+        return peer
+    chain = [
+        entry
+        for entry in (part.strip() for part in request.headers.get(header, "").split(","))
+        if entry
+    ]
+    for entry in reversed(chain):
+        if not _is_trusted(entry, settings.trusted_proxies):
+            return _address(entry)
+    return _address(chain[0]) if chain else peer
 
 
 def get_throttle(request: Request) -> AuthThrottle:
     return request.app.state.throttle
+
+
+def _address(value: str) -> str:
+    """``value`` as a bucket key: one canonical spelling per actual address.
+
+    The same client can otherwise show up in several spellings -- an IPv4
+    address seen on a dual-stack socket, or an entry carrying its port -- and
+    each spelling would get a bucket of its own.
+    """
+    try:
+        ip = _parse_ip(value)
+    except ValueError:
+        return value
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        return str(ip.ipv4_mapped)
+    return str(ip)
+
+
+def _is_trusted(address: str, trusted_proxies: list[str]) -> bool:
+    """Is ``address`` one of the configured proxies (anything else is not)?"""
+    try:
+        ip = _parse_ip(address)
+    except ValueError:
+        return False
+    candidates: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = [ip]
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+        candidates.append(ip.ipv4_mapped)
+    return any(
+        candidate.version == network.version and candidate in network
+        for candidate in candidates
+        for network in _networks(tuple(trusted_proxies))
+    )
+
+
+def _parse_ip(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address:
+    """An address as a header may carry it: ``192.0.2.1:443``, ``[2001:db8::1]``."""
+    value = value.strip()
+    if value.startswith("["):
+        value = value[1:].split("]")[0]
+    elif value.count(":") == 1:
+        value = value.split(":")[0]
+    return ipaddress.ip_address(value)
+
+
+@cache
+def _networks(
+    entries: tuple[str, ...],
+) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    """The trusted proxies as networks. Settings validates the spelling; the
+    cache keeps the parse off the per-request path."""
+    return tuple(ipaddress.ip_network(entry, strict=False) for entry in entries)
 
 
 Throttle = Annotated[AuthThrottle, Depends(get_throttle)]

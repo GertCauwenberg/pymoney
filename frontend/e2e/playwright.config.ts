@@ -74,6 +74,8 @@ export default defineConfig({
         // limits stay on, and the throttle has its own tests.
         PYMONEY_AUTH_RATE_LOGIN_PER_CLIENT: "0",
         PYMONEY_AUTH_RATE_MAIL_PER_CLIENT: "0",
+        PYMONEY_AUTH_RATE_LOGIN_GLOBAL: "0",
+        PYMONEY_AUTH_RATE_MAIL_GLOBAL: "0",
         PYMONEY_MAIL_BACKEND: "file",
         PYMONEY_MAIL_FILE: mailbox,
         PYMONEY_PUBLIC_URL: `http://127.0.0.1:${webPort}`,

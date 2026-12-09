@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import pytest
+from starlette.requests import Request
 
+from pymoney.api.ratelimit import client_address
 from pymoney.api.security import (
     PasswordHash,
     hash_password,
@@ -12,6 +14,8 @@ from pymoney.api.security import (
     new_session_token,
     verify_password,
 )
+from pymoney.api.settings import Settings
+from pymoney.api.testing import test_app as fresh_app
 from tests.conftest_api import PASSWORD, Client
 
 
@@ -237,36 +241,121 @@ class TestLogin:
             == 429
         )
 
-    def test_the_proxy_header_is_only_trusted_when_configured(self, api: Client):
-        """A client may write X-Forwarded-For too; it must not pick its bucket."""
-        from pymoney.api.ratelimit import client_address
-
-        throttle = api.http.app.state.throttle
-        settings = api.http.app.state.settings
+    def test_the_proxy_header_cannot_pick_a_rate_limit_bucket(self, api: Client):
+        """AUTH-01 (shannon-reports): rotating X-Forwarded-For used to switch
+        buckets on every request and silence the throttle. The header is the
+        client's to write, so with nothing configured it changes nothing."""
         for n in range(20):
-            api.http.post(
+            response = api.http.post(
                 "/auth/login",
                 json={"email": f"u{n}@example.invalid", "password": "x"},
                 headers={"X-Forwarded-For": f"10.0.0.{n}"},
             )
+            assert response.status_code == 401
         assert (
             api.http.post(
                 "/auth/login", json={"email": "u99@example.invalid", "password": "x"}
             ).status_code
             == 429
         )
-        # Configured, the header names the client, and the proxy's own address
-        # is no longer the bucket.
+
+    def test_the_proxy_header_is_ignored_from_an_untrusted_peer(self, api: Client):
+        """Configured is not enough: the request must also arrive from one of
+        the trusted proxies, or a client could still pick its own bucket."""
+        settings = api.http.app.state.settings
         settings.client_ip_header = "X-Forwarded-For"
+        settings.trusted_proxies = ["192.0.2.0/24"]
+        for n in range(20):
+            response = api.http.post(
+                "/auth/login",
+                json={"email": f"u{n}@example.invalid", "password": "x"},
+                headers={"X-Forwarded-For": f"10.0.0.{n}"},
+            )
+            assert response.status_code == 401
         assert (
             api.http.post(
+                "/auth/login", json={"email": "u99@example.invalid", "password": "x"}
+            ).status_code
+            == 429
+        )
+
+    def test_the_bucket_is_the_client_the_proxy_saw(self, api: Client):
+        """The header as nginx's ``$proxy_add_x_forwarded_for`` writes it: what
+        the client sent on the left, the peer the proxy served appended on the
+        right. The junk rotates freely; the bucket must not move with it."""
+        from fastapi.testclient import TestClient
+
+        settings = api.http.app.state.settings
+        settings.client_ip_header = "X-Forwarded-For"
+        settings.trusted_proxies = ["192.0.2.0/24"]
+        through_proxy = TestClient(api.http.app, client=("192.0.2.10", 50000))
+        for n in range(20):
+            response = through_proxy.post(
+                "/auth/login",
+                json={"email": f"u{n}@example.invalid", "password": "x"},
+                headers={"X-Forwarded-For": f"203.0.113.{n}, 198.51.100.7"},
+            )
+            assert response.status_code == 401
+        assert (
+            through_proxy.post(
                 "/auth/login",
                 json={"email": "u99@example.invalid", "password": "x"},
-                headers={"X-Forwarded-For": "10.0.0.99, 192.168.0.1"},
+                headers={"X-Forwarded-For": "203.0.113.250, 198.51.100.7"},
+            ).status_code
+            == 429
+        )
+        # A different client behind the same proxy is a different bucket.
+        assert (
+            through_proxy.post(
+                "/auth/login",
+                json={"email": "u98@example.invalid", "password": "x"},
+                headers={"X-Forwarded-For": "203.0.113.250, 198.51.100.8"},
             ).status_code
             == 401
         )
-        del throttle, client_address
+
+    def test_login_attempts_are_throttled_server_wide(self, tmp_path):
+        """The safety net under the other buckets: a campaign that rotates
+        both the client address and the account still cannot guess without
+        bound (AUTH-01's follow-up in the report's remediation)."""
+        with fresh_app(
+            tmp_path,
+            auth_rate_login_per_client=0,
+            auth_rate_login_per_account=0,
+            auth_rate_login_global=5,
+        ) as api:
+            for n in range(5):
+                response = api.http.post(
+                    "/auth/login",
+                    json={"email": f"u{n}@example.invalid", "password": "x"},
+                )
+                assert response.status_code == 401
+            response = api.http.post(
+                "/auth/login", json={"email": "u5@example.invalid", "password": "x"}
+            )
+            assert response.status_code == 429
+            assert int(response.headers["Retry-After"]) >= 1
+
+    def test_mail_sending_is_throttled_server_wide(self, tmp_path):
+        with fresh_app(
+            tmp_path,
+            auth_rate_mail_per_client=0,
+            auth_rate_mail_per_address=0,
+            auth_rate_mail_global=3,
+        ) as api:
+            codes = [
+                api.http.post(
+                    "/auth/forgot-password", json={"email": f"{n}@example.invalid"}
+                ).status_code
+                for n in range(3)
+            ]
+            assert codes == [202, 202, 202]
+            assert (
+                api.http.post(
+                    "/auth/forgot-password", json={"email": "3@example.invalid"}
+                ).status_code
+                == 429
+            )
 
     def test_mail_sending_endpoints_are_throttled_per_address(self, api: Client):
         """Three emails a minute for one address, however it is capitalised."""
@@ -323,6 +412,115 @@ class TestLogin:
         api.register("a@example.invalid")
         api.logout()
         assert api.get("/auth/me").status_code == 401
+
+
+class TestClientAddress:
+    """The rate-limit bucket key: never the client's to choose."""
+
+    @staticmethod
+    def request(peer: str | None, forwarded: str | None = None) -> Request:
+        headers = []
+        if forwarded is not None:
+            headers.append((b"x-forwarded-for", forwarded.encode()))
+        return Request(
+            {
+                "type": "http",
+                "method": "GET",
+                "path": "/",
+                "query_string": b"",
+                "headers": headers,
+                "client": (peer, 50000) if peer else None,
+                "server": ("test", 80),
+                "scheme": "http",
+            }
+        )
+
+    def test_the_socket_peer_is_the_default(self):
+        settings = Settings(client_ip_header=None, trusted_proxies=[])
+        assert client_address(self.request("192.0.2.1", "203.0.113.9"), settings) == (
+            "192.0.2.1"
+        )
+
+    def test_the_header_is_ignored_without_trusted_proxies(self):
+        settings = Settings(client_ip_header="X-Forwarded-For", trusted_proxies=[])
+        assert client_address(self.request("192.0.2.1", "203.0.113.9"), settings) == (
+            "192.0.2.1"
+        )
+
+    def test_the_header_is_ignored_from_an_untrusted_peer(self):
+        settings = Settings(
+            client_ip_header="X-Forwarded-For", trusted_proxies=["192.0.2.0/24"]
+        )
+        assert client_address(self.request("198.51.100.1", "203.0.113.9"), settings) == (
+            "198.51.100.1"
+        )
+
+    def test_the_entry_the_proxy_appended_wins_over_the_clients_junk(self):
+        settings = Settings(
+            client_ip_header="X-Forwarded-For", trusted_proxies=["192.0.2.0/24"]
+        )
+        address = client_address(
+            self.request("192.0.2.1", "203.0.113.9, 203.0.113.8"), settings
+        )
+        assert address == "203.0.113.8"
+
+    def test_the_walk_skips_every_trusted_hop(self):
+        settings = Settings(
+            client_ip_header="X-Forwarded-For",
+            trusted_proxies=["192.0.2.0/24", "198.51.100.0/24"],
+        )
+        address = client_address(
+            self.request("192.0.2.1", "203.0.113.9, 198.51.100.2"), settings
+        )
+        assert address == "203.0.113.9"
+
+    def test_a_chain_of_only_proxies_falls_back_to_the_leftmost(self):
+        settings = Settings(
+            client_ip_header="X-Forwarded-For", trusted_proxies=["192.0.2.0/24"]
+        )
+        address = client_address(
+            self.request("192.0.2.1", "192.0.2.8, 192.0.2.9"), settings
+        )
+        assert address == "192.0.2.8"
+
+    def test_a_missing_header_falls_back_to_the_peer(self):
+        settings = Settings(
+            client_ip_header="X-Forwarded-For", trusted_proxies=["192.0.2.0/24"]
+        )
+        assert client_address(self.request("192.0.2.1"), settings) == "192.0.2.1"
+
+    def test_an_unknown_peer_is_just_a_key(self):
+        settings = Settings(
+            client_ip_header="X-Forwarded-For", trusted_proxies=["192.0.2.0/24"]
+        )
+        assert client_address(self.request(None, "203.0.113.9"), settings) == "unknown"
+
+    def test_ports_and_brackets_come_out_canonical(self):
+        settings = Settings(
+            client_ip_header="X-Forwarded-For", trusted_proxies=["192.0.2.0/24"]
+        )
+        request = self.request("192.0.2.1:443", "203.0.113.9:443")
+        assert client_address(request, settings) == "203.0.113.9"
+        request = self.request("192.0.2.1", "[2001:db8::5]:443")
+        assert client_address(request, settings) == "2001:db8::5"
+
+    def test_an_unparseable_entry_is_just_a_key(self):
+        settings = Settings(
+            client_ip_header="X-Forwarded-For", trusted_proxies=["192.0.2.0/24"]
+        )
+        request = self.request("192.0.2.1", "junk, not-an-address")
+        assert client_address(request, settings) == "not-an-address"
+
+    def test_an_ipv4_mapped_peer_is_still_the_proxy(self):
+        settings = Settings(
+            client_ip_header="X-Forwarded-For", trusted_proxies=["192.0.2.0/24"]
+        )
+        request = self.request("::ffff:192.0.2.1", "203.0.113.9, ::ffff:192.0.2.8")
+        assert client_address(request, settings) == "203.0.113.9"
+
+    def test_an_ipv4_mapped_peer_is_one_bucket_with_the_plain_address(self):
+        settings = Settings(client_ip_header=None, trusted_proxies=[])
+        assert client_address(self.request("::ffff:192.0.2.1"), settings) == "192.0.2.1"
 
 
 class TestCredentials:

@@ -185,8 +185,9 @@ All settings are `PYMONEY_*`-prefixed (plus `POSTGRES_*` for the database).
 | `PYMONEY_MAX_ATTACHMENT_MB` | `25` | Cap on one attachment upload. |
 | `PYMONEY_MAX_UPLOAD_MB` | `50` | Cap on a KMyMoney / CSV upload. |
 | `PYMONEY_QUOTE_INTERVAL_MINUTES` | `360` | Quote fetch cadence; `0` disables the scheduler. |
-| `PYMONEY_CLIENT_IP_HEADER` | — | Set to `X-Forwarded-For` behind a reverse proxy. |
-| `PYMONEY_AUTH_RATE_*` | see `.env.example` | Throttling for login and email-sending endpoints. |
+| `PYMONEY_CLIENT_IP_HEADER` | — | Set to `X-Forwarded-For` behind a reverse proxy, with `PYMONEY_TRUSTED_PROXIES`. |
+| `PYMONEY_TRUSTED_PROXIES` | `[]` | Peers (IPs/CIDRs) allowed to set that header. Everything else is ignored. |
+| `PYMONEY_AUTH_RATE_*` | see `.env.example` | Throttling for login and email-sending endpoints, per client, per account and server-wide. |
 
 Migrations are a **deployment step**, never a start-up side effect:
 
